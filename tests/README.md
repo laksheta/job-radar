@@ -4,8 +4,8 @@
 
 ## Next step / Blockers
 
-- Populate real job sources in `job-radar-database/config/preferences.json` (Greenhouse, Lever, RSS, Google Alerts).
-- Proceed to Phase 7 (portfolio polish: sanitized sample reports, security/limitations docs, and optional Telegram notifications).
+1. **Phase 7 — Portfolio polish:** Add sanitized sample reports (`docs/sample-job-report.md`, `docs/sample-email-report.md`) and `docs/security-and-limitations.md` (optional Telegram notifications remain deferred unless requested).
+2. **Final pass (after setup):** Expand the matching algorithm, job sources (Greenhouse, Lever, RSS, Google Alerts), and keywords/scoring weights in `job-radar-database/config/preferences.json` and `src/processors/`.
 
 ## First milestone
 
@@ -19,6 +19,6 @@
 | Manual / live integration | Live local job scan (`--mode job-scan` against public ChargePoint Greenhouse board) | Collects, normalizes, scores, persists to SQLite, and generates Markdown report table | **Passed (2026-12-28):** Collected 34 live jobs from `Greenhouse:ChargePoint`, scored and saved 3 matches to `local_report.md`; identified and fixed `404` retry delay and `Senior Staff` filter gap |
 | Manual / live integration | Live Gmail OAuth read + HTML report send (`--mode email-scan --notify-email`) | Dedicated automation Gmail account reads forwarded messages and delivers HTML summary to primary Gmail | **Passed (2026-12-28):** OAuth token refresh, inbox read (9 messages), and HTML summary email send succeeded live; caught and fixed self-sent report loop by scoping query to `in:inbox -from:me newer_than:7d` |
 | Software test | Email noise filter (`Other`-only alert skip) & Phase 6 workflow prep (`.venv\Scripts\python.exe -m pytest -v`) | `Other`-only email batches are recorded and marked `Skipped` without sending alerts; mixed batches send only actionable updates | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 43/43 passed in 0.57s (`test_notifications.py` expanded); CLI `--mode all --dry-run` exited 0 |
-| Build / CI | Phase 6 GitHub Actions workflows (`ci.yml`, `daily_job_scan.yml`, `daily_email_scan.yml`) | CI passes on push; scheduled/manual workflows run on Ubuntu runners and persist `job_radar.db` to `job-radar-database` | **Passed (2026-12-28):** GitHub Actions (`ubuntu-latest`, Python 3.12) — `CI` passed in 17s on `7f2e0f4`; manual `workflow_dispatch` runs for `Daily Job Scan` (dry-run & live) and `Daily Email Scan` (live) all succeeded with `job-radar-database` sync |
+| Build / CI | Phase 6 GitHub Actions workflows (`ci.yml`, `daily_job_scan.yml`, `daily_email_scan.yml`) | CI passes on push; scheduled/manual workflows run on Ubuntu runners and persist `job_radar.db` to `job-radar-database` | **Passed (2026-12-28):** GitHub Actions (`ubuntu-latest`, Python 3.12) — `CI` passed in 17s on `7f2e0f4`; manual `workflow_dispatch` runs for `Daily Job Scan` (dry-run & live with ChargePoint) and `Daily Email Scan` (live) all succeeded, synced `job-radar-database`, and delivered the HTML job summary email to primary Gmail |
 
 When you run a check, record the date, setup, check type, and observed result so future sessions never depend on external chat history.

@@ -19,7 +19,7 @@ python -m venv .venv
 
 In progress. Phases 1–6 (Gmail-only MVP) are complete and verified: project foundation, permitted public collectors (RSS/Atom, Greenhouse, Lever), eligibility filtering, rule-based scoring, deduplication, SQLite persistence (`job-radar-database` schema), Gmail recruitment email monitoring with `Other`-only alert suppression, HTML email report delivery with duplicate-alert protection, and cloud GitHub Actions CI + daily scan workflows (`09:00` / `09:20` WIB) are all passing (43/43 `pytest` tests + verified live cloud runs). Telegram notifications are deferred for a later pass.
 
-- **Next step:** Populate real job sources in `job-radar-database/config/preferences.json`, then complete Phase 7 (portfolio polish: sanitized sample reports and security/limitations docs).
+- **Next step:** Finish Phase 7 portfolio polish (sanitized sample reports and security/limitations docs), then do a final pass expanding job sources, keywords, and the matching/scoring algorithm.
 
 ## Project files
 
