@@ -211,12 +211,26 @@ def evaluate_job(
     total_score = max(0, min(100, sum(breakdown.values())))
     category = categorize_score(total_score, thresholds)
 
+    eligible = eligibility.eligible
+    exclusion_reason = eligibility.exclusion_reason
+    eligibility_notes = eligibility.eligibility_notes
+
+    loc_tier = _classify_location_tier(job, target_locations)
+    if (
+        eligible
+        and loc_tier == "international"
+        and not target_locations.get("include_international_high_fit", True)
+    ):
+        eligible = False
+        exclusion_reason = f"Location outside target regions ({job.location})"
+        eligibility_notes = f"{eligibility_notes}; {exclusion_reason}"
+
     return JobEvaluation(
         score=total_score,
         match_category=category,
-        eligible=eligibility.eligible,
+        eligible=eligible,
         visa_sponsorship=eligibility.visa_sponsorship,
-        eligibility_notes=eligibility.eligibility_notes,
-        exclusion_reason=eligibility.exclusion_reason,
+        eligibility_notes=eligibility_notes,
+        exclusion_reason=exclusion_reason,
         breakdown=breakdown,
     )

@@ -230,3 +230,28 @@ def test_regular_staff_title_is_not_excluded_while_senior_staff_is() -> None:
         source="RSS",
     )
     assert assess_eligibility(regular_staff, max_required_years=3).eligible is True
+
+
+def test_international_jobs_excluded_when_disabled_in_preferences() -> None:
+    prefs = _sample_preferences()
+    prefs["target_locations"]["include_international_high_fit"] = False
+    us_job = JobListing(
+        title="Power Electronics Engineer",
+        company="USCorp",
+        location="Campbell, CA, United States",
+        country="United States",
+        description="DAB power electronics, PLECS, Typhoon HIL, STM32 firmware.",
+        url="https://example.com/jobs/us-excluded",
+        source="Greenhouse:USCorp",
+    )
+    sg_job = JobListing(
+        title="Power Electronics Engineer",
+        company="SGCorp",
+        location="Singapore",
+        country="Singapore",
+        description="DAB power electronics, PLECS, Typhoon HIL, STM32 firmware.",
+        url="https://example.com/jobs/sg-kept",
+        source="Greenhouse:SGCorp",
+    )
+    assert evaluate_job(us_job, prefs).eligible is False
+    assert evaluate_job(sg_job, prefs).eligible is True
