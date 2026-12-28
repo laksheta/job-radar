@@ -17,9 +17,10 @@ python -m venv .venv
 
 ## Status
 
-MVP complete (Phases 1–7 verified). Job discovery (RSS/Atom, Greenhouse, Lever), eligibility filtering, rule-based scoring, deduplication, SQLite persistence (`job-radar-database`), Gmail recruitment monitoring with `Other`-only alert suppression, HTML email report delivery, cloud GitHub Actions CI + daily scan workflows (`09:00` / `09:20` WIB), sanitized sample reports, and security/limitations docs are complete and verified (43/43 `pytest` tests + live cloud runs). Telegram notifications are deferred for later.
+**Live MVP complete (Phases 1–7 verified).** Running daily in the cloud via GitHub Actions (~09:00 WIB job scan, ~09:20 WIB email scan), syncing SQLite history to `job-radar-database`, and sending HTML email summaries to Gmail.
 
-- **Next step:** Expand job sources, keywords, and the matching/scoring algorithm in `job-radar-database/config/preferences.json` and `src/processors/`.
+- **Working & verified:** Permitted public collectors (RSS/Atom, Greenhouse, Lever), word-boundary rule-based scoring, strict Indonesia/SEA/Taiwan location filtering, deduplication, SQLite persistence, Gmail recruitment monitoring with `Other`-only alert suppression, CI + scheduled GitHub Actions workflows, sanitized sample reports, and security/limitations docs (**47/47 `pytest` tests passing** + live cloud runs verified).
+- **Planned next:** Add a **Gemini API + Google Search Grounding** collector (or Google Alerts RSS) for broader LinkedIn / JobStreet / Glints / SEA & Taiwan coverage; optional Telegram Bot alerts remain deferred.
 
 ## Project files
 

@@ -4,7 +4,7 @@
 
 ## Next step / Blockers
 
-- **Final pass (after setup):** Expand the matching algorithm, job sources (Greenhouse, Lever, RSS, Google Alerts), and keywords/scoring weights in `job-radar-database/config/preferences.json` and `src/processors/`.
+- **Next upgrade:** Add a **Gemini API + Google Search Grounding** collector (or Google Alerts RSS feeds) for broader LinkedIn / JobStreet / Glints / SEA & Taiwan coverage, and tune matching keywords/weights as live results accumulate.
 - **Deferred:** Optional Telegram Bot notifications (`src/notifications/telegram_report.py`).
 
 ## First milestone
