@@ -27,3 +27,8 @@ In progress. Phases 1–5 (Gmail-only MVP) are complete: project foundation, per
 - [Gmail OAuth setup guide](docs/gmail-setup.md)
 - [Validation plan and results](tests/README.md)
 - [Example preferences](config/example_preferences.json)
+
+---
+
+**Created by** kl · [krishnalaksheta@gmail.com](mailto:krishnalaksheta@gmail.com)  
+**Generated with** AI: Gemini (Google)
