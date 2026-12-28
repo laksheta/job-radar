@@ -17,6 +17,7 @@ logger = logging.getLogger("job_radar.gmail")
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_MESSAGES_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,3 +178,16 @@ class GmailClient:
             received_at=headers.get("date", ""),
             body_text=body_text,
         )
+
+    def send_raw_message(self, raw_b64url: str) -> str:
+        """Send a base64url-encoded RFC 2822 MIME message via Gmail API v1."""
+        response = self.session.post(
+            GMAIL_SEND_URL,
+            headers=self._auth_headers(),
+            json={"raw": raw_b64url},
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return str(payload.get("id") or "")
+

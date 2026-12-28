@@ -4,7 +4,7 @@
 
 ## Next step / Blockers
 
-- Implement Phase 5 (HTML email report delivery, Telegram Bot notifications, duplicate-notification protection, and failure alerts) per [docs/project-plan.md](../docs/project-plan.md).
+- Run live bare-minimum Gmail OAuth verification using [docs/gmail-setup.md](../docs/gmail-setup.md) (Telegram notifications intentionally deferred for later), then proceed to Phase 6 (GitHub Actions workflows and CI checks).
 
 ## First milestone
 
@@ -14,6 +14,8 @@
 | Software test | Phase 2 collector, normalizer, retry, and error-isolation tests (`.venv\Scripts\python.exe -m pytest -v`) | Permitted RSS/Atom, Greenhouse, and Lever collectors return normalized `JobListing` records and handle timeouts/failures cleanly | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 18/18 passed in 0.31s (`test_smoke.py`, `test_normalizer.py`, `test_collectors.py`); CLI `--mode all --dry-run` exited 0 |
 | Software test | Phase 3 intelligence, deduplication, SQLite storage (`job-radar-database` schema), and report table tests (`.venv\Scripts\python.exe -m pytest -v`) | Rule-based scoring, eligibility filters, duplicate detection, SQLite history, and Markdown report table pass | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 27/27 passed in 0.22s (`test_intelligence.py`, `test_storage.py` added); CLI `--mode all --dry-run` exited 0 |
 | Software test | Phase 4 Gmail monitor, email classifier, and `processed_emails` deduplication tests (`.venv\Scripts\python.exe -m pytest -v`) | Recruitment email classification and processed-message deduplication pass without leaking secrets or bodies | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 34/34 passed in 0.30s (`test_email_monitor.py` added); CLI `--mode all --dry-run` exited 0 |
-| Software test | Phase 5 HTML email report, Telegram alert, duplicate-alert, and failure-notification tests (`pytest`) | Email and Telegram notification payloads format cleanly, mark sent items idempotently, and handle missing credentials safely | Pending |
+| Software test | Phase 5 Gmail HTML email report, MIME send, and duplicate-alert protection tests (`.venv\Scripts\python.exe -m pytest -v`) | HTML reports render cleanly, Gmail send builds valid MIME, and sent items are marked idempotently (Telegram deferred) | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 40/40 passed in 0.38s (`test_notifications.py` added); CLI `--mode all --dry-run` exited 0 |
+| Manual / live integration | Live Gmail OAuth read + HTML report send (`--mode email-scan --notify-email`) | Dedicated automation Gmail account reads forwarded messages and delivers HTML summary to primary Gmail | Pending (requires local `.env` OAuth credentials) |
+| Build / CI | Phase 6 GitHub Actions workflows (`daily_job_scan.yml`, `daily_email_scan.yml`, CI `pytest`) | Workflows run manually and on daily schedule, persisting SQLite updates to `job-radar-database` | Pending |
 
 When you run a check, record the date, setup, check type, and observed result so future sessions never depend on external chat history.

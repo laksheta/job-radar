@@ -15,6 +15,12 @@ from src.config import AppSettings, load_settings
 from src.email_monitor.email_classifier import classify_email
 from src.email_monitor.gmail_client import GmailClient, GmailCredentials
 from src.models import utc_now_iso
+from src.notifications.email_report import (
+    get_recipient_email_from_env,
+    render_email_updates_html,
+    render_job_report_html,
+    send_gmail_report,
+)
 from src.notifications.report_formatter import (
     format_email_report_markdown,
     format_job_report_markdown,
@@ -48,6 +54,8 @@ def run_job_scan(
     output_path: Path | None = None,
     db_path: Path | None = None,
     report_path: Path | None = None,
+    notify_email: bool = False,
+    gmail_client: GmailClient | None = None,
 ) -> dict[str, object]:
     """Execute the job discovery, scoring, deduplication, and SQLite persistence pipeline."""
     started_at = utc_now_iso()
@@ -74,6 +82,7 @@ def run_job_scan(
             "sources_succeeded": 0,
             "jobs_collected": 0,
             "new_shortlisted": 0,
+            "email_sent": False,
             "errors": [],
         }
 
@@ -81,6 +90,8 @@ def run_job_scan(
     unique_jobs = deduplicate_jobs(collection.jobs)
     serialized_jobs: list[dict[str, object]] = []
     new_count = 0
+    email_sent = False
+    errors = list(collection.errors)
 
     with SQLiteStore(resolved_db) as store:
         for job in unique_jobs:
@@ -100,8 +111,40 @@ def run_job_scan(
                     new_count += 1
 
         shortlisted = store.get_new_shortlisted_jobs(min_score=min_score)
+        report_date = started_at[:10]
+        report_md = format_job_report_markdown(shortlisted, report_date=report_date)
+
+        if notify_email and shortlisted:
+            recipient = get_recipient_email_from_env()
+            client = gmail_client
+            if client is None:
+                creds = GmailCredentials.from_env()
+                client = GmailClient(creds) if creds is not None else None
+
+            if recipient and client is not None:
+                try:
+                    html_body = render_job_report_html(shortlisted, report_date=report_date)
+                    send_gmail_report(
+                        gmail_client=client,
+                        recipient=recipient,
+                        subject=f"Job Radar Daily Summary — {report_date} ({len(shortlisted)} new)",
+                        html_body=html_body,
+                        text_body=report_md,
+                    )
+                    store.mark_jobs_reported([int(j["job_id"]) for j in shortlisted])
+                    email_sent = True
+                    logger.info("Sent job summary email (%d job(s)).", len(shortlisted))
+                except Exception as exc:
+                    error_msg = f"Failed to send job summary email: {exc}"
+                    errors.append(error_msg)
+                    logger.error(error_msg)
+            else:
+                logger.warning(
+                    "Email notification requested but Gmail credentials or GMAIL_RECIPIENT_EMAIL are not configured."
+                )
+
         finished_at = utc_now_iso()
-        run_status = "ok" if not collection.errors else "partial"
+        run_status = "ok" if not errors else "partial"
         store.record_scan_run(
             workflow_name="daily_job_scan",
             started_at=started_at,
@@ -110,14 +153,13 @@ def run_job_scan(
             sources_attempted=collection.sources_attempted,
             sources_succeeded=collection.sources_succeeded,
             jobs_found=len(unique_jobs),
-            errors=collection.errors,
+            errors=errors,
         )
 
     if output_path is not None:
         save_jobs_json(serialized_jobs, output_path)
 
     if report_path is not None:
-        report_md = format_job_report_markdown(shortlisted, report_date=started_at[:10])
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(report_md, encoding="utf-8")
         logger.info("Saved Markdown report (%d job(s)) to %s", len(shortlisted), report_path)
@@ -130,7 +172,8 @@ def run_job_scan(
         "sources_succeeded": collection.sources_succeeded,
         "jobs_collected": len(unique_jobs),
         "new_shortlisted": new_count,
-        "errors": collection.errors,
+        "email_sent": email_sent,
+        "errors": errors,
     }
 
 
@@ -139,6 +182,7 @@ def run_email_scan(
     dry_run: bool = False,
     db_path: Path | None = None,
     email_report_path: Path | None = None,
+    notify_email: bool = False,
     gmail_client: GmailClient | None = None,
 ) -> dict[str, object]:
     """Execute the recruitment email monitoring and classification pipeline."""
@@ -158,6 +202,7 @@ def run_email_scan(
             "dry_run": True,
             "messages_processed": 0,
             "new_messages": 0,
+            "email_sent": False,
             "errors": [],
         }
 
@@ -174,6 +219,7 @@ def run_email_scan(
                 "dry_run": False,
                 "messages_processed": 0,
                 "new_messages": 0,
+                "email_sent": False,
                 "errors": ["Gmail OAuth credentials not configured"],
             }
         client = GmailClient(creds)
@@ -181,6 +227,7 @@ def run_email_scan(
     errors: list[str] = []
     processed_count = 0
     new_count = 0
+    email_sent = False
 
     with SQLiteStore(resolved_db) as store:
         known_employers = store.get_known_employers()
@@ -208,6 +255,37 @@ def run_email_scan(
                 logger.error(error_msg)
 
         pending_updates = store.get_pending_email_updates()
+        report_date = started_at[:10]
+        report_md = format_email_report_markdown(pending_updates, report_date=report_date)
+
+        if notify_email and pending_updates:
+            recipient = get_recipient_email_from_env()
+            if recipient:
+                try:
+                    html_body = render_email_updates_html(pending_updates, report_date=report_date)
+                    send_gmail_report(
+                        gmail_client=client,
+                        recipient=recipient,
+                        subject=f"Job Radar Recruitment Update — {report_date} ({len(pending_updates)} new)",
+                        html_body=html_body,
+                        text_body=report_md,
+                    )
+                    store.mark_emails_notified(
+                        [str(item["message_id"]) for item in pending_updates]
+                    )
+                    email_sent = True
+                    logger.info(
+                        "Sent recruitment update email (%d message(s)).", len(pending_updates)
+                    )
+                except Exception as exc:
+                    error_msg = f"Failed to send recruitment update email: {exc}"
+                    errors.append(error_msg)
+                    logger.error(error_msg)
+            else:
+                logger.warning(
+                    "Email notification requested but GMAIL_RECIPIENT_EMAIL is not configured."
+                )
+
         finished_at = utc_now_iso()
         run_status = "ok" if not errors else "partial"
         store.record_scan_run(
@@ -222,7 +300,6 @@ def run_email_scan(
         )
 
     if email_report_path is not None:
-        report_md = format_email_report_markdown(pending_updates, report_date=started_at[:10])
         email_report_path.parent.mkdir(parents=True, exist_ok=True)
         email_report_path.write_text(report_md, encoding="utf-8")
         logger.info(
@@ -237,6 +314,7 @@ def run_email_scan(
         "dry_run": False,
         "messages_processed": processed_count,
         "new_messages": new_count,
+        "email_sent": email_sent,
         "errors": errors,
     }
 
@@ -289,6 +367,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional Markdown report output path for recruitment email updates.",
     )
     parser.add_argument(
+        "--notify-email",
+        action="store_true",
+        help="Send HTML summary reports via Gmail API when new results exist.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -315,6 +398,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 output_path=args.output,
                 db_path=args.db,
                 report_path=args.report,
+                notify_email=args.notify_email,
             )
         )
     if args.mode in ("email-scan", "all"):
@@ -324,6 +408,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 dry_run=args.dry_run,
                 db_path=args.db,
                 email_report_path=args.email_report,
+                notify_email=args.notify_email,
             )
         )
 
