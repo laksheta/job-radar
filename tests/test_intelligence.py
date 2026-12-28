@@ -45,6 +45,17 @@ def test_eligibility_excludes_high_experience_and_senior_titles() -> None:
     assert assessment.eligible is False
     assert assessment.exclusion_reason is not None
 
+    senior_staff_job = JobListing(
+        title="Senior Staff Power Electronics Control Firmware Engineer",
+        company="ChargePoint",
+        location="US-CA-Campbell",
+        country="United States",
+        description="Lead converter control firmware architecture.",
+        url="https://example.com/jobs/senior-staff",
+        source="Greenhouse:ChargePoint",
+    )
+    assert assess_eligibility(senior_staff_job, max_required_years=3).eligible is False
+
     mid_exp_job = JobListing(
         title="Power Electronics Engineer",
         company="GridCorp",

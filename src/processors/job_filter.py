@@ -36,7 +36,8 @@ SENIOR_TITLE_KEYWORDS = (
     "vice president",
     "head of",
     "chief ",
-    "staff engineer",
+    "senior staff",
+    "staff ",
     "lead architect",
 )
 

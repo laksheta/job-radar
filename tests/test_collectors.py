@@ -150,6 +150,33 @@ def test_http_client_retries_on_transient_503_then_succeeds() -> None:
     assert mock_session.get.call_count == 2
 
 
+def test_http_client_does_not_retry_404_client_errors() -> None:
+    not_found = MagicMock(spec=requests.Response)
+    not_found.status_code = 404
+    not_found.raise_for_status.side_effect = requests.HTTPError(
+        "404 Not Found", response=not_found
+    )
+
+    mock_session = MagicMock(spec=requests.Session)
+    mock_session.headers = {}
+    mock_session.get.return_value = not_found
+
+    client = HttpClient(
+        timeout=5.0,
+        max_retries=3,
+        backoff_seconds=0.0,
+        session=mock_session,
+    )
+
+    try:
+        client.get("https://example.com/missing")
+        assert False, "Expected HTTPError"
+    except requests.HTTPError:
+        pass
+
+    assert mock_session.get.call_count == 1
+
+
 def test_run_collectors_isolates_failures() -> None:
     class FailingCollector:
         source_name = "Broken Source"

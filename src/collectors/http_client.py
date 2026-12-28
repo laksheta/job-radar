@@ -62,6 +62,25 @@ class HttpClient:
 
                 response.raise_for_status()
                 return response
+            except requests.HTTPError as exc:
+                status = exc.response.status_code if exc.response is not None else None
+                if status is not None and status not in RETRYABLE_STATUS_CODES:
+                    raise
+                last_error = exc
+                if attempt < self.max_retries:
+                    delay = self.backoff_seconds * (2 ** (attempt - 1))
+                    logger.warning(
+                        "HTTP error for %s (attempt %d/%d): %s; waiting %.1fs",
+                        url,
+                        attempt,
+                        self.max_retries,
+                        exc,
+                        delay,
+                    )
+                    if delay > 0:
+                        time.sleep(delay)
+                    continue
+                raise
             except requests.RequestException as exc:
                 last_error = exc
                 if attempt < self.max_retries:
