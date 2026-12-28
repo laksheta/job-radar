@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import email
+import email.header
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -203,3 +204,99 @@ def test_build_raw_mime_email_contains_both_plain_and_html() -> None:
     decoded = base64.urlsafe_b64decode(raw.encode("ascii")).decode("utf-8")
     assert "text/plain" in decoded
     assert "text/html" in decoded
+
+
+def test_email_scan_skips_alert_when_all_messages_are_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GMAIL_RECIPIENT_EMAIL", "primary@example.com")
+    settings = load_settings(config_path=Path("config/example_preferences.json"))
+    db_file = tmp_path / "other_only.db"
+
+    mock_client = MagicMock(spec=GmailClient)
+    mock_client.list_message_ids.return_value = ["m-otp-1", "m-otp-2"]
+    mock_client.get_message.side_effect = [
+        RawEmailMessage(
+            message_id="m-otp-1",
+            sender="Security <no-reply@accounts.example.com>",
+            subject="Your verification code is 123456",
+            received_at="2026-12-28",
+            body_text="Use 123456 to finish signing in.",
+        ),
+        RawEmailMessage(
+            message_id="m-otp-2",
+            sender="Tech Digest <digest@news.example.com>",
+            subject="Weekly newsletter digest",
+            received_at="2026-12-28",
+            body_text="Top articles this week.",
+        ),
+    ]
+
+    result = run_email_scan(
+        settings,
+        dry_run=False,
+        db_path=db_file,
+        notify_email=True,
+        gmail_client=mock_client,
+    )
+    assert result["status"] == "ok"
+    assert result["new_messages"] == 2
+    assert result["email_sent"] is False
+    assert mock_client.send_raw_message.call_count == 0
+
+    with SQLiteStore(db_file) as store:
+        assert store.is_email_processed("m-otp-1") is True
+        assert store.is_email_processed("m-otp-2") is True
+        assert store.get_pending_email_updates() == []
+
+
+def test_email_scan_sends_only_actionable_updates_and_skips_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GMAIL_RECIPIENT_EMAIL", "primary@example.com")
+    settings = load_settings(config_path=Path("config/example_preferences.json"))
+    db_file = tmp_path / "mixed.db"
+
+    mock_client = MagicMock(spec=GmailClient)
+    mock_client.list_message_ids.return_value = ["m-otp", "m-int"]
+    mock_client.get_message.side_effect = [
+        RawEmailMessage(
+            message_id="m-otp",
+            sender="Security <no-reply@accounts.example.com>",
+            subject="Your login OTP code",
+            received_at="2026-12-28",
+            body_text="Your one-time code is 999888.",
+        ),
+        RawEmailMessage(
+            message_id="m-int",
+            sender="HR <hr@voltlab.com>",
+            subject="Interview invitation - Power Electronics",
+            received_at="2026-12-28",
+            body_text="We would like to invite you to an interview next week.",
+        ),
+    ]
+    mock_client.send_raw_message.return_value = "sent-mixed-1"
+
+    result = run_email_scan(
+        settings,
+        dry_run=False,
+        db_path=db_file,
+        notify_email=True,
+        gmail_client=mock_client,
+    )
+    assert result["email_sent"] is True
+    assert mock_client.send_raw_message.call_count == 1
+    sent_raw = mock_client.send_raw_message.call_args[0][0]
+    parsed = email.message_from_bytes(base64.urlsafe_b64decode(sent_raw.encode("ascii")))
+    subject_header = str(email.header.make_header(email.header.decode_header(parsed["Subject"])))
+    assert "(1 new)" in subject_header
+    body_parts = "\n".join(
+        part.get_payload(decode=True).decode("utf-8")
+        for part in parsed.walk()
+        if part.get_content_type() in ("text/plain", "text/html")
+    )
+    assert "Interview invitation" in body_parts
+    assert "Your login OTP code" not in body_parts
+
+    with SQLiteStore(db_file) as store:
+        assert store.get_pending_email_updates() == []

@@ -14,7 +14,7 @@ from src.collectors.registry import build_collectors_from_config, run_collectors
 from src.config import AppSettings, load_settings
 from src.email_monitor.email_classifier import classify_email
 from src.email_monitor.gmail_client import GmailClient, GmailCredentials
-from src.models import utc_now_iso
+from src.models import EmailCategory, utc_now_iso
 from src.notifications.email_report import (
     get_recipient_email_from_env,
     render_email_updates_html,
@@ -259,32 +259,57 @@ def run_email_scan(
         report_md = format_email_report_markdown(pending_updates, report_date=report_date)
 
         if notify_email and pending_updates:
-            recipient = get_recipient_email_from_env()
-            if recipient:
-                try:
-                    html_body = render_email_updates_html(pending_updates, report_date=report_date)
-                    send_gmail_report(
-                        gmail_client=client,
-                        recipient=recipient,
-                        subject=f"Job Radar Recruitment Update — {report_date} ({len(pending_updates)} new)",
-                        html_body=html_body,
-                        text_body=report_md,
-                    )
-                    store.mark_emails_notified(
-                        [str(item["message_id"]) for item in pending_updates]
-                    )
-                    email_sent = True
-                    logger.info(
-                        "Sent recruitment update email (%d message(s)).", len(pending_updates)
-                    )
-                except Exception as exc:
-                    error_msg = f"Failed to send recruitment update email: {exc}"
-                    errors.append(error_msg)
-                    logger.error(error_msg)
-            else:
-                logger.warning(
-                    "Email notification requested but GMAIL_RECIPIENT_EMAIL is not configured."
+            actionable_updates = [
+                item
+                for item in pending_updates
+                if item.get("classification") != EmailCategory.OTHER.value
+            ]
+            other_ids = [
+                str(item["message_id"])
+                for item in pending_updates
+                if item.get("classification") == EmailCategory.OTHER.value
+            ]
+            if other_ids:
+                store.mark_emails_notified(other_ids, status="Skipped")
+
+            if not actionable_updates:
+                logger.info(
+                    "Skipping recruitment email alert: all %d pending message(s) classified as Other.",
+                    len(pending_updates),
                 )
+            else:
+                recipient = get_recipient_email_from_env()
+                if recipient:
+                    try:
+                        actionable_md = format_email_report_markdown(
+                            actionable_updates, report_date=report_date
+                        )
+                        html_body = render_email_updates_html(
+                            actionable_updates, report_date=report_date
+                        )
+                        send_gmail_report(
+                            gmail_client=client,
+                            recipient=recipient,
+                            subject=f"Job Radar Recruitment Update — {report_date} ({len(actionable_updates)} new)",
+                            html_body=html_body,
+                            text_body=actionable_md,
+                        )
+                        store.mark_emails_notified(
+                            [str(item["message_id"]) for item in actionable_updates]
+                        )
+                        email_sent = True
+                        logger.info(
+                            "Sent recruitment update email (%d message(s)).",
+                            len(actionable_updates),
+                        )
+                    except Exception as exc:
+                        error_msg = f"Failed to send recruitment update email: {exc}"
+                        errors.append(error_msg)
+                        logger.error(error_msg)
+                else:
+                    logger.warning(
+                        "Email notification requested but GMAIL_RECIPIENT_EMAIL is not configured."
+                    )
 
         finished_at = utc_now_iso()
         run_status = "ok" if not errors else "partial"
