@@ -12,6 +12,11 @@ from typing import Sequence
 from src import __version__
 from src.collectors.registry import build_collectors_from_config, run_collectors
 from src.config import AppSettings, load_settings
+from src.models import utc_now_iso
+from src.notifications.report_formatter import format_job_report_markdown
+from src.processors.deduplication import deduplicate_jobs
+from src.processors.job_scorer import evaluate_job
+from src.storage.sqlite_store import SQLiteStore
 
 logger = logging.getLogger("job_radar")
 
@@ -36,11 +41,16 @@ def run_job_scan(
     settings: AppSettings,
     dry_run: bool = False,
     output_path: Path | None = None,
+    db_path: Path | None = None,
+    report_path: Path | None = None,
 ) -> dict[str, object]:
-    """Execute the job discovery pipeline across configured permitted sources."""
+    """Execute the job discovery, scoring, deduplication, and SQLite persistence pipeline."""
+    started_at = utc_now_iso()
     sources_cfg = settings.preferences.get("sources", {})
     collectors = build_collectors_from_config(sources_cfg)
     roles_count = len(settings.preferences.get("target_roles", []))
+    resolved_db = db_path or settings.db_path
+    min_score = int(settings.preferences.get("match_thresholds", {}).get("potential", 55))
 
     logger.info(
         "Job scan initialized (dry_run=%s, target_roles=%d, configured_sources=%d, timezone=%s)",
@@ -58,21 +68,63 @@ def run_job_scan(
             "sources_attempted": 0,
             "sources_succeeded": 0,
             "jobs_collected": 0,
+            "new_shortlisted": 0,
             "errors": [],
         }
 
     collection = run_collectors(collectors)
-    serialized_jobs = [asdict(job) for job in collection.jobs]
+    unique_jobs = deduplicate_jobs(collection.jobs)
+    serialized_jobs: list[dict[str, object]] = []
+    new_count = 0
+
+    with SQLiteStore(resolved_db) as store:
+        for job in unique_jobs:
+            evaluation = evaluate_job(job, settings.preferences)
+            job.visa_sponsorship = evaluation.visa_sponsorship
+            record = asdict(job)
+            record["score"] = evaluation.score
+            record["match_category"] = evaluation.match_category
+            record["eligible"] = evaluation.eligible
+            record["eligibility_notes"] = evaluation.eligibility_notes
+            record["exclusion_reason"] = evaluation.exclusion_reason
+            serialized_jobs.append(record)
+
+            if evaluation.eligible:
+                upsert = store.upsert_job(job, evaluation)
+                if upsert.is_new and evaluation.score >= min_score:
+                    new_count += 1
+
+        shortlisted = store.get_new_shortlisted_jobs(min_score=min_score)
+        finished_at = utc_now_iso()
+        run_status = "ok" if not collection.errors else "partial"
+        store.record_scan_run(
+            workflow_name="daily_job_scan",
+            started_at=started_at,
+            finished_at=finished_at,
+            status=run_status,
+            sources_attempted=collection.sources_attempted,
+            sources_succeeded=collection.sources_succeeded,
+            jobs_found=len(unique_jobs),
+            errors=collection.errors,
+        )
+
     if output_path is not None:
         save_jobs_json(serialized_jobs, output_path)
 
+    if report_path is not None:
+        report_md = format_job_report_markdown(shortlisted, report_date=started_at[:10])
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(report_md, encoding="utf-8")
+        logger.info("Saved Markdown report (%d job(s)) to %s", len(shortlisted), report_path)
+
     return {
         "module": "job-scan",
-        "status": "ok" if not collection.errors else "partial",
+        "status": run_status,
         "dry_run": False,
         "sources_attempted": collection.sources_attempted,
         "sources_succeeded": collection.sources_succeeded,
-        "jobs_collected": len(collection.jobs),
+        "jobs_collected": len(unique_jobs),
+        "new_shortlisted": new_count,
         "errors": collection.errors,
     }
 
@@ -116,10 +168,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate configuration and run without network calls, DB writes, or notifications.",
     )
     parser.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="Path to SQLite database (defaults to JOB_RADAR_DB_PATH, e.g. ../job-radar-database/database/job_radar.db).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
-        help="Optional JSON output path to save normalized job listings from job-scan.",
+        help="Optional JSON output path to save normalized and scored job listings.",
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Optional Markdown report output path for newly shortlisted vacancies.",
     )
     parser.add_argument(
         "--version",
@@ -142,7 +206,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     results: list[dict[str, object]] = []
     if args.mode in ("job-scan", "all"):
         results.append(
-            run_job_scan(settings, dry_run=args.dry_run, output_path=args.output)
+            run_job_scan(
+                settings,
+                dry_run=args.dry_run,
+                output_path=args.output,
+                db_path=args.db,
+                report_path=args.report,
+            )
         )
     if args.mode in ("email-scan", "all"):
         results.append(run_email_scan(settings, dry_run=args.dry_run))

@@ -4,7 +4,7 @@
 
 ## Next step / Blockers
 
-- Implement Phase 3 (hard eligibility filters, rule-based scoring, deduplication, SQLite persistence, and preferred report table) per [docs/project-plan.md](../docs/project-plan.md).
+- Implement Phase 4 (Gmail OAuth client, recruitment email classification, and `processed_emails` deduplication) per [docs/project-plan.md](../docs/project-plan.md).
 
 ## First milestone
 
@@ -12,6 +12,7 @@
 | --- | --- | --- | --- |
 | Software test | Phase 1 smoke test (`.venv\Scripts\python.exe -m pytest -v`) + entry point run (`.venv\Scripts\python.exe -m src.main --mode all --dry-run`) | Entry point runs locally and smoke test passes with no secrets committed | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 5/5 passed in 0.05s; CLI dry-run completed `job-scan` and `email-scan` with exit code 0 |
 | Software test | Phase 2 collector, normalizer, retry, and error-isolation tests (`.venv\Scripts\python.exe -m pytest -v`) | Permitted RSS/Atom, Greenhouse, and Lever collectors return normalized `JobListing` records and handle timeouts/failures cleanly | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 18/18 passed in 0.31s (`test_smoke.py`, `test_normalizer.py`, `test_collectors.py`); CLI `--mode all --dry-run` exited 0 |
-| Software test | Phase 3 intelligence, deduplication, SQLite storage, and report table tests (`pytest`) | Rule-based scoring, eligibility filters, duplicate detection, SQLite history, and report table pass | Pending |
+| Software test | Phase 3 intelligence, deduplication, SQLite storage (`job-radar-database` schema), and report table tests (`.venv\Scripts\python.exe -m pytest -v`) | Rule-based scoring, eligibility filters, duplicate detection, SQLite history, and Markdown report table pass | **Passed (2026-12-28):** Windows, Python 3.14.10 (`.venv`), `pytest 9.2.0` — 27/27 passed in 0.22s (`test_intelligence.py`, `test_storage.py` added); CLI `--mode all --dry-run` exited 0 |
+| Software test | Phase 4 Gmail monitor, email classifier, and `processed_emails` deduplication tests (`pytest`) | Recruitment email classification and processed-message deduplication pass without leaking secrets or bodies | Pending |
 
 When you run a check, record the date, setup, check type, and observed result so future sessions never depend on external chat history.

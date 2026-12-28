@@ -205,10 +205,20 @@ def test_build_collectors_respects_enabled_flag() -> None:
 def test_run_job_scan_saves_json_output_when_requested(tmp_path: Path) -> None:
     settings = load_settings(config_path=Path("config/example_preferences.json"))
     output_file = tmp_path / "sample_jobs.json"
+    db_file = tmp_path / "test_job_radar.db"
+    report_file = tmp_path / "report.md"
 
-    summary = run_job_scan(settings, dry_run=False, output_path=output_file)
+    summary = run_job_scan(
+        settings,
+        dry_run=False,
+        output_path=output_file,
+        db_path=db_file,
+        report_path=report_file,
+    )
 
     assert summary["status"] == "ok"
     assert summary["sources_attempted"] == 0
     assert output_file.is_file()
+    assert db_file.is_file()
+    assert report_file.is_file()
     assert json.loads(output_file.read_text(encoding="utf-8")) == []
