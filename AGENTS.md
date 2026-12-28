@@ -1,6 +1,6 @@
 # Agent instructions
 
-- Keep the root `README.md` short. Open with a brief description, embed an overview visual from `visuals/` once available (with descriptive alt text; caption concept visuals and mockups), summarize current **Status**, and link key files under **Project files**. Put detailed setup or design notes in `docs/` and link them from the root README.
+- Keep the root `README.md` short. Open with a brief description, embed an overview visual from `visuals/` immediately after the intro (with descriptive alt text; caption concept visuals and mockups), summarize current **Status**, and link key files under **Project files**. Put detailed setup or design notes in `docs/` and link them from the root README.
 - Keep detailed checks and measurements in [tests/README.md](tests/README.md). Record build and software test results with date, setup, and observed outcome. Report which checks you ran and which remain pending.
 - Keep decisions, measurements, blockers, and next steps inside the repository so future sessions never depend on external chat history.
 - When finishing a task or milestone, follow `.agents/skills/verify-and-ship/SKILL.md` to run applicable checks, update `tests/README.md` and `README.md`, commit cleanly, and push completed work to the configured remote.

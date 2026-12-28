@@ -11,3 +11,5 @@
 | Type | Check | Expected result | Actual result |
 | --- | --- | --- | --- |
 | Software test | Phase 1 smoke test (`pytest`) + entry point run | Entry point runs locally and smoke test passes with no secrets committed | Pending |
+
+When you run a check, record the date, setup, check type, and observed result so future sessions never depend on external chat history.
