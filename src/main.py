@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
 
 from src import __version__
+from src.collectors.registry import build_collectors_from_config, run_collectors
 from src.config import AppSettings, load_settings
 
 logger = logging.getLogger("job_radar")
@@ -21,20 +24,56 @@ def configure_logging(level: str) -> None:
     )
 
 
-def run_job_scan(settings: AppSettings, dry_run: bool = False) -> dict[str, object]:
-    """Execute the job discovery and intelligence pipeline (Phase 2/3 placeholder)."""
+def save_jobs_json(jobs: list[dict[str, object]], output_path: Path) -> None:
+    """Write normalized job dictionaries to a JSON file."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", encoding="utf-8") as handle:
+        json.dump(jobs, handle, indent=2, ensure_ascii=False)
+    logger.info("Saved %d normalized job(s) to %s", len(jobs), output_path)
+
+
+def run_job_scan(
+    settings: AppSettings,
+    dry_run: bool = False,
+    output_path: Path | None = None,
+) -> dict[str, object]:
+    """Execute the job discovery pipeline across configured permitted sources."""
+    sources_cfg = settings.preferences.get("sources", {})
+    collectors = build_collectors_from_config(sources_cfg)
     roles_count = len(settings.preferences.get("target_roles", []))
+
     logger.info(
-        "Job scan initialized (dry_run=%s, target_roles=%d, timezone=%s)",
+        "Job scan initialized (dry_run=%s, target_roles=%d, configured_sources=%d, timezone=%s)",
         dry_run,
         roles_count,
+        len(collectors),
         settings.timezone,
     )
+
+    if dry_run:
+        return {
+            "module": "job-scan",
+            "status": "ok",
+            "dry_run": True,
+            "sources_attempted": 0,
+            "sources_succeeded": 0,
+            "jobs_collected": 0,
+            "errors": [],
+        }
+
+    collection = run_collectors(collectors)
+    serialized_jobs = [asdict(job) for job in collection.jobs]
+    if output_path is not None:
+        save_jobs_json(serialized_jobs, output_path)
+
     return {
         "module": "job-scan",
-        "status": "ok",
-        "dry_run": dry_run,
-        "jobs_collected": 0,
+        "status": "ok" if not collection.errors else "partial",
+        "dry_run": False,
+        "sources_attempted": collection.sources_attempted,
+        "sources_succeeded": collection.sources_succeeded,
+        "jobs_collected": len(collection.jobs),
+        "errors": collection.errors,
     }
 
 
@@ -77,6 +116,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate configuration and run without network calls, DB writes, or notifications.",
     )
     parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Optional JSON output path to save normalized job listings from job-scan.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -96,7 +141,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     results: list[dict[str, object]] = []
     if args.mode in ("job-scan", "all"):
-        results.append(run_job_scan(settings, dry_run=args.dry_run))
+        results.append(
+            run_job_scan(settings, dry_run=args.dry_run, output_path=args.output)
+        )
     if args.mode in ("email-scan", "all"):
         results.append(run_email_scan(settings, dry_run=args.dry_run))
 

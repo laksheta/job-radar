@@ -54,8 +54,28 @@
     "potential": 55
   },
   "sources": {
-    "rss_feeds": [],
-    "career_pages": [],
-    "job_apis": []
+    "rss_feeds": [
+      {
+        "name": "Example Engineering RSS",
+        "url": "https://example.com/jobs/rss.xml",
+        "company": "Example Corp",
+        "location": "Jakarta, Indonesia",
+        "enabled": false
+      }
+    ],
+    "greenhouse_boards": [
+      {
+        "company": "Example Power Systems",
+        "board_token": "examplepowersystems",
+        "enabled": false
+      }
+    ],
+    "lever_sites": [
+      {
+        "company": "Example Control Labs",
+        "site": "examplecontrollabs",
+        "enabled": false
+      }
+    ]
   }
 }

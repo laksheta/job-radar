@@ -4,7 +4,7 @@ Automated daily job scanner and recruitment email monitor for engineering roles,
 
 ![Job Radar system architecture showing GitHub Actions running daily job discovery and Gmail recruitment monitoring pipelines, syncing SQLite history and preferences with the private job-radar-database repository, and sending Email and Telegram reports](visuals/overview.jpg)
 
-*Concept architecture diagram — Phase 1 project foundation is complete.*
+*Concept architecture diagram — Phases 1–2 (foundation and job discovery engine) are complete.*
 
 ## Quick start
 
@@ -17,9 +17,9 @@ python -m venv .venv
 
 ## Status
 
-In progress. Phase 1 is complete: Python package structure, normalized domain models, sanitized configuration templates, CLI entry point (`job-scan` / `email-scan` / `all`), and initial `pytest` smoke tests are verified locally.
+In progress. Phases 1–2 are complete: project skeleton, normalized domain models, HTTP retry client, vacancy normalizer, and permitted public collectors (RSS/Atom, Greenhouse, Lever) with per-source error isolation are verified by 18 passing `pytest` tests.
 
-- **Next step:** Start Phase 2 in [docs/project-plan.md](docs/project-plan.md) (permitted RSS and career-page job collectors, normalization, and error handling).
+- **Next step:** Start Phase 3 in [docs/project-plan.md](docs/project-plan.md) (eligibility filters, rule-based scoring, deduplication, SQLite storage, and summary report table).
 
 ## Project files
 
