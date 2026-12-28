@@ -251,13 +251,13 @@ implementation.
 Use two repositories to separate reusable software from personal
 information.
 
-### 5.1 Public repository: `engineering-job-intelligence`
+### 5.1 Public repository: `job-radar`
 
 Purpose: application source code, workflow definitions, tests,
 documentation, and sanitized examples.
 
 ``` text
-engineering-job-intelligence/
+job-radar/
 ├── .github/
 │   └── workflows/
 │       ├── daily_job_scan.yml
@@ -287,15 +287,15 @@ engineering-job-intelligence/
 └── README.md
 ```
 
-### 5.2 Private repository: `job-scanner-data`
+### 5.2 Private repository: `job-radar-database`
 
 Purpose: personal configuration, vacancy history, application records,
 email-processing metadata, and backups.
 
 ``` text
-job-scanner-data/
+job-radar-database/
 ├── database/
-│   └── job_scanner.db
+│   └── job_radar.db
 ├── config/
 │   └── preferences.json
 └── backups/
@@ -1047,8 +1047,8 @@ The initial system is considered ready when:
 Start with the foundation, before configuring Gmail or job sources.
 
 1.  Confirm access to a GitHub account.
-2.  Create the public repository `engineering-job-intelligence`.
-3.  Create the private repository `job-scanner-data`.
+2.  Create the public repository `job-radar`.
+3.  Create the private repository `job-radar-database`.
 4.  Clone the public repository to the local computer.
 5.  Open it in VS Code.
 6.  Create a Python virtual environment.
