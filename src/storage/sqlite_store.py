@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.models import JobListing, VacancyStatus, utc_now_iso
+from src.models import EmailUpdate, JobListing, VacancyStatus, utc_now_iso
 from src.processors.job_scorer import JobEvaluation
 
 SCHEMA_SQL = """
@@ -277,3 +277,71 @@ class SQLiteStore:
         self.conn.commit()
         assert cursor.lastrowid is not None
         return int(cursor.lastrowid)
+
+    def get_known_employers(self) -> list[str]:
+        """Return distinct employer names recorded in the jobs table."""
+        rows = self.conn.execute(
+            "SELECT DISTINCT company FROM jobs WHERE company IS NOT NULL AND company != 'Unknown'"
+        ).fetchall()
+        return [str(row["company"]) for row in rows]
+
+    def is_email_processed(self, message_id: str) -> bool:
+        """Return True if a Gmail message ID has already been recorded."""
+        row = self.conn.execute(
+            "SELECT 1 FROM processed_emails WHERE message_id = ?",
+            (message_id,),
+        ).fetchone()
+        return row is not None
+
+    def record_processed_email(self, update: EmailUpdate) -> bool:
+        """Persist minimal email metadata idempotently; returns True if newly inserted."""
+        cursor = self.conn.execute(
+            """
+            INSERT OR IGNORE INTO processed_emails (
+                message_id, sender, subject, received_at,
+                classification, employer, processed_at, notification_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                update.message_id,
+                update.sender,
+                update.subject,
+                update.received_at,
+                update.classification.value,
+                update.employer,
+                update.processed_at,
+                update.notification_status,
+            ),
+        )
+        self.conn.commit()
+        return cursor.rowcount > 0
+
+    def get_pending_email_updates(self) -> list[dict[str, Any]]:
+        """Return processed recruitment emails that have not been notified yet."""
+        rows = self.conn.execute(
+            """
+            SELECT message_id, sender, subject, received_at,
+                   classification, employer, processed_at, notification_status
+            FROM processed_emails
+            WHERE notification_status = 'Pending'
+            ORDER BY processed_at DESC
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def mark_emails_notified(self, message_ids: list[str], status: str = "Sent") -> int:
+        """Update notification_status for processed emails to prevent duplicate alerts."""
+        if not message_ids:
+            return 0
+        placeholders = ",".join("?" for _ in message_ids)
+        cursor = self.conn.execute(
+            f"""
+            UPDATE processed_emails
+            SET notification_status = ?
+            WHERE message_id IN ({placeholders})
+            """,
+            [status, *message_ids],
+        )
+        self.conn.commit()
+        return cursor.rowcount
+

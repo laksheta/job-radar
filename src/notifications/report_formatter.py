@@ -69,3 +69,26 @@ def format_job_report_markdown(
         )
 
     return "\n".join(lines)
+
+
+def format_email_report_markdown(
+    updates: Sequence[dict[str, Any]],
+    report_date: str | None = None,
+) -> str:
+    """Format recruitment email updates without exposing raw email body text."""
+    header_date = f" — {report_date}" if report_date else ""
+    lines = [f"**Recruitment Update{header_date}**", ""]
+
+    if not updates:
+        lines.append("- New messages: 0")
+        return "\n".join(lines)
+
+    lines.append(f"- New messages: {len(updates)}")
+    for item in updates:
+        employer = str(item.get("employer") or "Unknown sender")
+        classification = str(item.get("classification") or "Other")
+        subject = str(item.get("subject") or "(No subject)").strip()
+        lines.append(f"- {employer}: {classification} — {subject}")
+
+    return "\n".join(lines)
+

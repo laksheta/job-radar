@@ -12,8 +12,13 @@ from typing import Sequence
 from src import __version__
 from src.collectors.registry import build_collectors_from_config, run_collectors
 from src.config import AppSettings, load_settings
+from src.email_monitor.email_classifier import classify_email
+from src.email_monitor.gmail_client import GmailClient, GmailCredentials
 from src.models import utc_now_iso
-from src.notifications.report_formatter import format_job_report_markdown
+from src.notifications.report_formatter import (
+    format_email_report_markdown,
+    format_job_report_markdown,
+)
 from src.processors.deduplication import deduplicate_jobs
 from src.processors.job_scorer import evaluate_job
 from src.storage.sqlite_store import SQLiteStore
@@ -129,18 +134,110 @@ def run_job_scan(
     }
 
 
-def run_email_scan(settings: AppSettings, dry_run: bool = False) -> dict[str, object]:
-    """Execute the recruitment email monitoring pipeline (Phase 4 placeholder)."""
+def run_email_scan(
+    settings: AppSettings,
+    dry_run: bool = False,
+    db_path: Path | None = None,
+    email_report_path: Path | None = None,
+    gmail_client: GmailClient | None = None,
+) -> dict[str, object]:
+    """Execute the recruitment email monitoring and classification pipeline."""
+    started_at = utc_now_iso()
+    resolved_db = db_path or settings.db_path
+
     logger.info(
         "Email scan initialized (dry_run=%s, timezone=%s)",
         dry_run,
         settings.timezone,
     )
+
+    if dry_run:
+        return {
+            "module": "email-scan",
+            "status": "ok",
+            "dry_run": True,
+            "messages_processed": 0,
+            "new_messages": 0,
+            "errors": [],
+        }
+
+    client = gmail_client
+    if client is None:
+        creds = GmailCredentials.from_env()
+        if creds is None:
+            logger.warning(
+                "Gmail OAuth credentials are not configured; skipping live email scan."
+            )
+            return {
+                "module": "email-scan",
+                "status": "skipped",
+                "dry_run": False,
+                "messages_processed": 0,
+                "new_messages": 0,
+                "errors": ["Gmail OAuth credentials not configured"],
+            }
+        client = GmailClient(creds)
+
+    errors: list[str] = []
+    processed_count = 0
+    new_count = 0
+
+    with SQLiteStore(resolved_db) as store:
+        known_employers = store.get_known_employers()
+        try:
+            message_ids = client.list_message_ids()
+        except Exception as exc:
+            error_msg = f"Gmail list_message_ids failed: {exc}"
+            errors.append(error_msg)
+            logger.error(error_msg)
+            message_ids = []
+
+        for msg_id in message_ids:
+            if store.is_email_processed(msg_id):
+                continue
+            try:
+                raw_msg = client.get_message(msg_id)
+                update = classify_email(raw_msg, known_employers=known_employers)
+                inserted = store.record_processed_email(update)
+                processed_count += 1
+                if inserted:
+                    new_count += 1
+            except Exception as exc:
+                error_msg = f"Failed to process message {msg_id}: {exc}"
+                errors.append(error_msg)
+                logger.error(error_msg)
+
+        pending_updates = store.get_pending_email_updates()
+        finished_at = utc_now_iso()
+        run_status = "ok" if not errors else "partial"
+        store.record_scan_run(
+            workflow_name="daily_email_scan",
+            started_at=started_at,
+            finished_at=finished_at,
+            status=run_status,
+            sources_attempted=1,
+            sources_succeeded=0 if errors and processed_count == 0 else 1,
+            jobs_found=new_count,
+            errors=errors,
+        )
+
+    if email_report_path is not None:
+        report_md = format_email_report_markdown(pending_updates, report_date=started_at[:10])
+        email_report_path.parent.mkdir(parents=True, exist_ok=True)
+        email_report_path.write_text(report_md, encoding="utf-8")
+        logger.info(
+            "Saved email summary report (%d update(s)) to %s",
+            len(pending_updates),
+            email_report_path,
+        )
+
     return {
         "module": "email-scan",
-        "status": "ok",
-        "dry_run": dry_run,
-        "messages_processed": 0,
+        "status": run_status,
+        "dry_run": False,
+        "messages_processed": processed_count,
+        "new_messages": new_count,
+        "errors": errors,
     }
 
 
@@ -186,6 +283,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional Markdown report output path for newly shortlisted vacancies.",
     )
     parser.add_argument(
+        "--email-report",
+        type=Path,
+        default=None,
+        help="Optional Markdown report output path for recruitment email updates.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -215,7 +318,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
     if args.mode in ("email-scan", "all"):
-        results.append(run_email_scan(settings, dry_run=args.dry_run))
+        results.append(
+            run_email_scan(
+                settings,
+                dry_run=args.dry_run,
+                db_path=args.db,
+                email_report_path=args.email_report,
+            )
+        )
 
     logger.info("Completed %d module run(s) successfully.", len(results))
     return 0
