@@ -160,4 +160,73 @@ def test_report_formatter_renders_preferred_table_and_details() -> None:
 
     assert "| No. | Status | Date | Role | Employer | Location | CV Fit | Link |" in report
     assert "| 1 | New | 28 Dec | Power Electronics Engineer | Example A | Malaysia | 92 | [Apply](https://example.com/apply/1) |" in report
-    assert "**Visa sponsorship:** Not stated" in report
+    assert "**Visa sponsorship:**  " in report
+    assert "Not stated" not in report
+
+
+def test_word_boundary_matching_avoids_substring_false_positives() -> None:
+    prefs = _sample_preferences()
+    noisy_job = JobListing(
+        title="Operations Coordinator",
+        company="GenericCo",
+        location="Jakarta, Indonesia",
+        country="Indonesia",
+        description=(
+            "Work while coordinating basic organization tasks, rapid display updates, "
+            "and readable reports despite shifting priorities."
+        ),
+        url="https://example.com/jobs/noisy",
+        source="RSS",
+    )
+    evaluation = evaluate_job(noisy_job, prefs)
+    assert evaluation.breakdown["hil_experience"] == 0
+    assert evaluation.breakdown["power_electronics_relevance"] == 0
+    assert evaluation.breakdown["embedded_control_engineering"] == 0
+    assert evaluation.breakdown["stm32_firmware"] == 0
+
+
+def test_location_scoring_favors_sea_and_taiwan_over_outside_international() -> None:
+    prefs = _sample_preferences()
+    base_desc = (
+        "Electrical Engineering (B.Eng). Dual Active Bridge (DAB) power electronics, "
+        "converter control, PLECS simulation, Typhoon HIL, STM32 firmware."
+    )
+    tw_job = JobListing(
+        title="Power Electronics Engineer",
+        company="DeltaTech",
+        location="Taipei, Taiwan",
+        country="Taiwan",
+        description=base_desc,
+        url="https://example.com/jobs/tw",
+        source="Greenhouse:DeltaTech",
+    )
+    us_job = JobListing(
+        title="Power Electronics Engineer",
+        company="USCorp",
+        location="Austin, TX",
+        country="United States",
+        description=base_desc,
+        url="https://example.com/jobs/us",
+        source="Greenhouse:USCorp",
+    )
+
+    tw_eval = evaluate_job(tw_job, prefs)
+    us_eval = evaluate_job(us_job, prefs)
+    assert tw_eval.breakdown["location_suitability"] == 4
+    assert "international_penalty" not in tw_eval.breakdown
+    assert us_eval.breakdown["location_suitability"] == 0
+    assert us_eval.breakdown["international_penalty"] == -15
+    assert tw_eval.score > us_eval.score
+
+
+def test_regular_staff_title_is_not_excluded_while_senior_staff_is() -> None:
+    regular_staff = JobListing(
+        title="Electrical Engineering Staff",
+        company="IndoPower",
+        location="Jakarta, Indonesia",
+        country="Indonesia",
+        description="Fresh graduate Electrical Engineering role.",
+        url="https://example.com/jobs/staff-jr",
+        source="RSS",
+    )
+    assert assess_eligibility(regular_staff, max_required_years=3).eligible is True

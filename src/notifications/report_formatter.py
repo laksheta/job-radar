@@ -23,6 +23,7 @@ def _escape_pipe(value: str) -> str:
 def format_job_report_markdown(
     jobs: Sequence[dict[str, Any]],
     report_date: str | None = None,
+    show_visa_sponsorship: bool = False,
 ) -> str:
     """Format shortlisted jobs into the preferred Markdown table and details list."""
     header_date = f" — {report_date}" if report_date else ""
@@ -58,7 +59,7 @@ def format_job_report_markdown(
         role = str(job.get("title") or "Unknown")
         employer = str(job.get("company") or "Unknown")
         category = str(job.get("match_category") or "Unscored")
-        visa = str(job.get("visa_sponsorship") or "Not stated")
+        visa = str(job.get("visa_sponsorship") or "") if show_visa_sponsorship else ""
         source = str(job.get("source") or "Unknown")
         notes = str(job.get("eligibility_notes") or "No additional eligibility notes")
         lines.append(

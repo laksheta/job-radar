@@ -33,6 +33,7 @@ def _short_date(raw_date: str | None) -> str:
 def render_job_report_html(
     jobs: Sequence[dict[str, Any]],
     report_date: str | None = None,
+    show_visa_sponsorship: bool = False,
 ) -> str:
     """Render shortlisted vacancies into a clean HTML email table with expanded details."""
     title_suffix = f" — {html.escape(report_date)}" if report_date else ""
@@ -75,7 +76,11 @@ def render_job_report_html(
         )
 
         category = html.escape(str(job.get("match_category") or "Unscored"))
-        visa = html.escape(str(job.get("visa_sponsorship") or "Not stated"))
+        visa = (
+            html.escape(str(job.get("visa_sponsorship") or ""))
+            if show_visa_sponsorship
+            else ""
+        )
         notes = html.escape(str(job.get("eligibility_notes") or "No additional notes"))
         source = html.escape(str(job.get("source") or "Unknown"))
         details_html.append(

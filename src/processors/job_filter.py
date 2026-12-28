@@ -37,7 +37,6 @@ SENIOR_TITLE_KEYWORDS = (
     "head of",
     "chief ",
     "senior staff",
-    "staff ",
     "lead architect",
 )
 
@@ -106,7 +105,6 @@ def assess_eligibility(
         notes.append(f"Requires {min_years}+ yrs experience")
     else:
         notes.append("Experience requirement not stated")
-    notes.append(f"Visa sponsorship: {visa.value}")
 
     title_lower = job.title.lower()
     if exclude_senior_titles:

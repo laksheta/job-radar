@@ -52,7 +52,7 @@ def test_render_job_report_html_escapes_html_and_includes_table() -> None:
     assert "Power Electronics &lt;Engineer&gt;" in html_out
     assert "Volt &amp; Co" in html_out
     assert "href='https://example.com/jobs/1'" in html_out
-    assert "Visa sponsorship: Not stated" in html_out
+    assert "Visa sponsorship:  |" in html_out
 
 
 def test_render_email_updates_html_never_exposes_body_and_handles_empty() -> None:

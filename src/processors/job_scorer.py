@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
+import re
 from typing import Any
 
 from src.models import JobListing, VisaSponsorshipStatus
@@ -116,11 +118,17 @@ class JobEvaluation:
     breakdown: dict[str, int] = field(default_factory=dict)
 
 
+@lru_cache(maxsize=256)
+def _compile_keyword_pattern(keyword: str) -> re.Pattern[str]:
+    """Compile an alphanumeric-boundary pattern so short terms (hil, sic, dab) avoid substring hits."""
+    return re.compile(rf"(?<![a-z0-9]){re.escape(keyword.lower())}(?![a-z0-9])")
+
+
 def _score_keyword_bucket(text_lower: str, keywords: tuple[str, ...], max_weight: int) -> int:
     """Award proportional points based on matched keywords in a bucket."""
     if max_weight <= 0:
         return 0
-    hits = sum(1 for kw in keywords if kw in text_lower)
+    hits = sum(1 for kw in keywords if _compile_keyword_pattern(kw).search(text_lower))
     if hits == 0:
         return 0
     if hits >= 2:
@@ -128,26 +136,36 @@ def _score_keyword_bucket(text_lower: str, keywords: tuple[str, ...], max_weight
     return round(max_weight * 0.7)
 
 
-def _score_location(
-    job: JobListing,
-    target_locations: dict[str, Any],
-    max_weight: int,
-) -> int:
-    """Award location points for priority, regional, or international locations."""
-    if max_weight <= 0:
-        return 0
-
+def _classify_location_tier(job: JobListing, target_locations: dict[str, Any]) -> str:
+    """Classify a job location as priority, regional, international, or unknown."""
     loc_text = f"{job.location} {job.country}".lower()
     priority = [str(item).lower() for item in target_locations.get("priority", [])]
     regional = [str(item).lower() for item in target_locations.get("regional", [])]
 
-    if any(p in loc_text for p in priority):
-        return max_weight
-    if any(r in loc_text for r in regional):
-        return max(1, round(max_weight * 0.8))
-    if target_locations.get("include_international_high_fit", True) and loc_text.strip() != "unknown unknown":
-        return max(1, round(max_weight * 0.4))
-    return 0
+    if any(_compile_keyword_pattern(p).search(loc_text) for p in priority if p):
+        return "priority"
+    if any(_compile_keyword_pattern(r).search(loc_text) for r in regional if r):
+        return "regional"
+    if loc_text.strip() in ("", "unknown", "unknown unknown"):
+        return "unknown"
+    return "international"
+
+
+def _score_location(
+    job: JobListing,
+    target_locations: dict[str, Any],
+    max_weight: int,
+) -> tuple[int, int]:
+    """Return (location_points, international_penalty) prioritizing SEA/regional roles."""
+    tier = _classify_location_tier(job, target_locations)
+    if tier == "priority":
+        return (max_weight if max_weight > 0 else 0), 0
+    if tier == "regional":
+        return (max(1, round(max_weight * 0.8)) if max_weight > 0 else 0), 0
+    if tier == "international":
+        penalty = int(target_locations.get("international_penalty", 15))
+        return 0, max(0, penalty)
+    return 0, 0
 
 
 def categorize_score(score: int, thresholds: dict[str, int]) -> str:
@@ -183,9 +201,12 @@ def evaluate_job(
             text_lower, keywords, int(weights.get(criterion, 0))
         )
 
-    breakdown["location_suitability"] = _score_location(
+    loc_points, intl_penalty = _score_location(
         job, target_locations, int(weights.get("location_suitability", 0))
     )
+    breakdown["location_suitability"] = loc_points
+    if intl_penalty > 0:
+        breakdown["international_penalty"] = -intl_penalty
 
     total_score = max(0, min(100, sum(breakdown.values())))
     category = categorize_score(total_score, thresholds)

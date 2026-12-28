@@ -24,9 +24,11 @@
       "Singapore",
       "Vietnam",
       "Thailand",
-      "Brunei"
+      "Brunei",
+      "Taiwan"
     ],
-    "include_international_high_fit": true
+    "include_international_high_fit": true,
+    "international_penalty": 15
   },
   "technical_keywords": [
     "Dual Active Bridge",
