@@ -10,6 +10,6 @@
 
 - **Stack / target:** Python 3.12+ (local Windows + GitHub Actions Ubuntu), SQLite, Gmail API, Telegram Bot API, timezone WIB (`Asia/Jakarta`).
 - **Companion private repo:** `job-radar-database` (personal `preferences.json`, SQLite history, backups).
-- **Run / build:** Pending Phase 1 setup.
-- **Test / verify:** Pending Phase 1 setup (`pytest`).
+- **Run / build:** `.venv\Scripts\python.exe -m src.main --mode all --dry-run` (Windows) or `python -m src.main --mode all --dry-run` (Linux/CI).
+- **Test / verify:** `.venv\Scripts\python.exe -m pytest -v` (Windows) or `pytest -v` (Linux/CI).
 - **Constraints / gotchas:** Never commit `.env`, OAuth tokens, bot tokens, `*.db`, or real recruitment emails to this public repo. Never bypass CAPTCHAs or anti-bot controls, and never infer visa sponsorship when unstated.

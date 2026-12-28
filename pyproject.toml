@@ -1,0 +1,10 @@
+[project]
+name = "job-radar"
+version = "0.1.0"
+description = "Automated daily job scanner and recruitment email monitor for engineering roles."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

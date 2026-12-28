@@ -1,0 +1,61 @@
+{
+  "timezone": "Asia/Jakarta",
+  "target_roles": [
+    "Power Electronics Engineer",
+    "Power Conversion Engineer",
+    "Embedded Engineer",
+    "Firmware Engineer",
+    "Control Engineer",
+    "Converter Control Engineer",
+    "Electrical Simulation Engineer",
+    "HIL Validation Engineer",
+    "Hardware-in-the-Loop Engineer",
+    "Power Electronics R&D Engineer",
+    "Electrical Research Engineer"
+  ],
+  "target_locations": {
+    "priority": [
+      "Greater Jakarta",
+      "Jakarta",
+      "Indonesia"
+    ],
+    "regional": [
+      "Malaysia",
+      "Singapore",
+      "Vietnam",
+      "Thailand",
+      "Brunei"
+    ],
+    "include_international_high_fit": true
+  },
+  "technical_keywords": [
+    "Dual Active Bridge",
+    "DAB",
+    "power electronics",
+    "converter control",
+    "PLECS",
+    "STM32",
+    "Typhoon HIL",
+    "hardware-in-the-loop",
+    "control systems"
+  ],
+  "scoring_weights": {
+    "power_electronics_relevance": 25,
+    "embedded_control_engineering": 20,
+    "plecs_simulation": 15,
+    "hil_experience": 15,
+    "stm32_firmware": 10,
+    "education_eligibility": 10,
+    "location_suitability": 5
+  },
+  "match_thresholds": {
+    "excellent": 85,
+    "strong": 70,
+    "potential": 55
+  },
+  "sources": {
+    "rss_feeds": [],
+    "career_pages": [],
+    "job_apis": []
+  }
+}
