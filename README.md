@@ -4,7 +4,7 @@ Automated daily job scanner and recruitment email monitor for engineering roles,
 
 ![Job Radar system architecture showing GitHub Actions running daily job discovery and Gmail recruitment monitoring pipelines, syncing SQLite history and preferences with the private job-radar-database repository, and sending Email and Telegram reports](visuals/overview.jpg)
 
-*Concept architecture diagram — Phases 1–6 (Gmail-only MVP + GitHub Actions workflows) are implemented; Telegram alerts are deferred.*
+*Concept architecture diagram — Phases 1–6 (Gmail-only MVP + cloud GitHub Actions) are complete and verified; Telegram alerts are deferred.*
 
 ## Quick start
 
@@ -17,9 +17,9 @@ python -m venv .venv
 
 ## Status
 
-In progress. Phases 1–6 (Gmail-only MVP) are implemented: project foundation, permitted public collectors (RSS/Atom, Greenhouse, Lever), eligibility filtering, rule-based scoring, deduplication, SQLite persistence (`job-radar-database` schema), Gmail recruitment email monitoring with `Other`-only alert suppression, HTML email report delivery with duplicate-alert protection, and GitHub Actions CI + daily scan workflows are verified by 43 passing `pytest` tests and local live Gmail/Greenhouse runs. Telegram notifications are deferred for a later pass.
+In progress. Phases 1–6 (Gmail-only MVP) are complete and verified: project foundation, permitted public collectors (RSS/Atom, Greenhouse, Lever), eligibility filtering, rule-based scoring, deduplication, SQLite persistence (`job-radar-database` schema), Gmail recruitment email monitoring with `Other`-only alert suppression, HTML email report delivery with duplicate-alert protection, and cloud GitHub Actions CI + daily scan workflows (`09:00` / `09:20` WIB) are all passing (43/43 `pytest` tests + verified live cloud runs). Telegram notifications are deferred for a later pass.
 
-- **Next step:** Add GitHub Actions Secrets using [docs/github-actions-setup.md](docs/github-actions-setup.md), verify manual workflow runs, populate real job sources in `job-radar-database/config/preferences.json`, and complete Phase 7 portfolio polish.
+- **Next step:** Populate real job sources in `job-radar-database/config/preferences.json`, then complete Phase 7 (portfolio polish: sanitized sample reports and security/limitations docs).
 
 ## Project files
 
