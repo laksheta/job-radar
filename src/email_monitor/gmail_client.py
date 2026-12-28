@@ -137,7 +137,7 @@ class GmailClient:
 
     def list_message_ids(
         self,
-        query: str = "newer_than:7d",
+        query: str = "in:inbox -from:me newer_than:7d",
         max_results: int = 25,
     ) -> list[str]:
         """List recent Gmail message IDs matching an optional search query."""

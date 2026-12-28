@@ -150,6 +150,9 @@ def test_gmail_client_refreshes_token_lists_and_decodes_message() -> None:
 
     ids = client.list_message_ids()
     assert ids == ["msg-42"]
+    list_params = mock_session.get.call_args_list[0].kwargs["params"]
+    assert "in:inbox" in list_params["q"]
+    assert "-from:me" in list_params["q"]
 
     msg = client.get_message("msg-42")
     assert msg.message_id == "msg-42"
