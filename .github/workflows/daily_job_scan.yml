@@ -66,26 +66,28 @@ jobs:
               --mode job-scan \
               --config "$CONFIG_PATH" \
               --db data-repo/database/job_radar.db \
+              --feed-output data-repo/feeds/job-radar.json \
               --dry-run
           else
             python -m src.main \
               --mode job-scan \
               --config "$CONFIG_PATH" \
               --db data-repo/database/job_radar.db \
+              --feed-output data-repo/feeds/job-radar.json \
               --notify-email
           fi
 
-      - name: Persist updated SQLite history to private data repository
+      - name: Persist updated SQLite history and feed to private data repository
         if: ${{ inputs.dry_run != true }}
         working-directory: data-repo
         run: |
           git config user.name "job-radar-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add database/job_radar.db
+          git add database/job_radar.db feeds/job-radar.json
           if git diff --cached --quiet; then
-            echo "No database changes to commit."
+            echo "No database or feed changes to commit."
             exit 0
           fi
-          git commit -m "chore: update job scan history ($(date -u +%Y-%m-%d))"
+          git commit -m "chore: update job scan history and feed ($(date -u +%Y-%m-%d))"
           git pull --rebase origin main
           git push origin HEAD:main
