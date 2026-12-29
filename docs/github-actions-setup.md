@@ -9,7 +9,7 @@ This guide walks through configuring GitHub Actions Secrets so `Daily Job Scan` 
 | Workflow | File | Schedule | Purpose |
 | --- | --- | --- | --- |
 | CI | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Push / PR to `main`, manual | Runs `pytest -v` and `python -m src.main --mode all --dry-run` |
-| Daily Job Scan | [.github/workflows/daily_job_scan.yml](../.github/workflows/daily_job_scan.yml) | `0 2 * * *` (~09:00 WIB), manual | Scans configured sources, scores/deduplicates jobs, sends HTML summary, commits `job_radar.db` |
+| Daily Job Scan | [.github/workflows/daily_job_scan.yml](../.github/workflows/daily_job_scan.yml) | `0 2 * * *` (~09:00 WIB), manual | Scans configured sources, scores/deduplicates jobs, exports `feeds/job-radar.json`, sends HTML summary, commits `job_radar.db` and `feeds/job-radar.json` |
 | Daily Email Scan | [.github/workflows/daily_email_scan.yml](../.github/workflows/daily_email_scan.yml) | `20 2 * * *` (~09:20 WIB), manual | Reads automation Gmail inbox, classifies updates, skips `Other`-only alerts, commits `job_radar.db` |
 
 > **Note:** GitHub Actions cron schedules run in UTC (`02:00 UTC` = `09:00 WIB`, `02:20 UTC` = `09:20 WIB`) and may experience minor delays during peak GitHub load. Both scheduled workflows share the `job-radar-database-sync` concurrency group so they never race when pushing SQLite updates.
@@ -52,6 +52,7 @@ Confirm your private `job-radar-database` repository has:
 
 - `config/preferences.json` — your personal roles, keywords, and job sources (if missing, workflows temporarily fall back to `config/example_preferences.json`).
 - `database/job_radar.db` — created automatically if absent on the first non-dry-run scan. Make sure `.gitignore` in `job-radar-database` does **not** ignore `database/job_radar.db`.
+- `feeds/job-radar.json` — created and updated automatically on each non-dry-run `Daily Job Scan` with the last 30 days of shortlisted jobs in Job Tracker `v1` JSON feed format. Make sure `.gitignore` in `job-radar-database` does **not** ignore `feeds/job-radar.json`.
 
 ## 5. Run your first manual test in GitHub Actions
 
