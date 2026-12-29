@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -224,6 +225,33 @@ class SQLiteStore:
             ORDER BY score DESC, first_seen_at DESC
             """,
             (min_score,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_recent_shortlisted_jobs(
+        self,
+        min_score: int = 55,
+        days: int = 30,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return active shortlisted jobs seen within the last `days` days for feed export."""
+        ref_now = now or datetime.now(timezone.utc)
+        if ref_now.tzinfo is None:
+            ref_now = ref_now.replace(tzinfo=timezone.utc)
+        cutoff_iso = (ref_now - timedelta(days=max(1, days))).isoformat()
+
+        rows = self.conn.execute(
+            """
+            SELECT job_id, source, source_job_id, title, company, location, country,
+                   description, url, date_posted, first_seen_at, last_seen_at,
+                   score, match_category, visa_sponsorship, eligibility_notes, status
+            FROM jobs
+            WHERE score >= ?
+              AND last_seen_at >= ?
+              AND status NOT IN ('Closed', 'Expired', 'Unavailable / could not verify')
+            ORDER BY score DESC, last_seen_at DESC, job_id DESC
+            """,
+            (min_score, cutoff_iso),
         ).fetchall()
         return [dict(row) for row in rows]
 

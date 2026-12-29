@@ -21,6 +21,7 @@ from src.notifications.email_report import (
     render_job_report_html,
     send_gmail_report,
 )
+from src.notifications.feed_exporter import export_feed_json
 from src.notifications.report_formatter import (
     format_email_report_markdown,
     format_job_report_markdown,
@@ -54,6 +55,8 @@ def run_job_scan(
     output_path: Path | None = None,
     db_path: Path | None = None,
     report_path: Path | None = None,
+    feed_output_path: Path | None = None,
+    feed_days: int = 30,
     notify_email: bool = False,
     gmail_client: GmailClient | None = None,
 ) -> dict[str, object]:
@@ -82,6 +85,7 @@ def run_job_scan(
             "sources_succeeded": 0,
             "jobs_collected": 0,
             "new_shortlisted": 0,
+            "feed_exported": 0,
             "email_sent": False,
             "errors": [],
         }
@@ -90,6 +94,7 @@ def run_job_scan(
     unique_jobs = deduplicate_jobs(collection.jobs)
     serialized_jobs: list[dict[str, object]] = []
     new_count = 0
+    feed_exported = 0
     email_sent = False
     errors = list(collection.errors)
 
@@ -156,6 +161,13 @@ def run_job_scan(
             errors=errors,
         )
 
+        if feed_output_path is not None:
+            recent_jobs = store.get_recent_shortlisted_jobs(
+                min_score=min_score, days=feed_days
+            )
+            feed_payload = export_feed_json(recent_jobs, feed_output_path)
+            feed_exported = len(feed_payload["items"])
+
     if output_path is not None:
         save_jobs_json(serialized_jobs, output_path)
 
@@ -172,6 +184,7 @@ def run_job_scan(
         "sources_succeeded": collection.sources_succeeded,
         "jobs_collected": len(unique_jobs),
         "new_shortlisted": new_count,
+        "feed_exported": feed_exported,
         "email_sent": email_sent,
         "errors": errors,
     }
@@ -386,6 +399,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional Markdown report output path for newly shortlisted vacancies.",
     )
     parser.add_argument(
+        "--feed-output",
+        type=Path,
+        default=None,
+        help="Optional Job Tracker v1 JSON feed output path (last --feed-days days).",
+    )
+    parser.add_argument(
+        "--feed-days",
+        type=int,
+        default=30,
+        help="Retention window in days for --feed-output (default: 30).",
+    )
+    parser.add_argument(
         "--email-report",
         type=Path,
         default=None,
@@ -423,6 +448,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 output_path=args.output,
                 db_path=args.db,
                 report_path=args.report,
+                feed_output_path=args.feed_output,
+                feed_days=args.feed_days,
                 notify_email=args.notify_email,
             )
         )
