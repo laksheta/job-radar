@@ -585,6 +585,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
 
+    failed = [result for result in results if result.get("status") == "error"]
+    if failed:
+        logger.error(
+            "One or more module runs failed: %s",
+            ", ".join(str(result.get("module")) for result in failed),
+        )
+        return 1
+
     logger.info("Completed %d module run(s) successfully.", len(results))
     return 0
 
