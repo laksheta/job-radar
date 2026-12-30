@@ -10,6 +10,15 @@ from pathlib import Path
 from typing import Sequence
 
 from src import __version__
+from src.collectors.gemini_scanner import (
+    DEFAULT_MAX_RESULTS,
+    GeminiScanner,
+    build_search_prompt,
+    export_gemini_feed,
+    load_existing_feed_items,
+    merge_and_prune_feed_items,
+    process_gemini_jobs,
+)
 from src.collectors.registry import build_collectors_from_config, run_collectors
 from src.config import AppSettings, load_settings
 from src.email_monitor.email_classifier import classify_email
@@ -357,6 +366,108 @@ def run_email_scan(
     }
 
 
+def run_gemini_scan(
+    settings: AppSettings,
+    dry_run: bool = False,
+    feed_output_path: Path | None = None,
+    feed_days: int = 30,
+    gemini_scanner: GeminiScanner | None = None,
+    verify_links: bool = True,
+    max_results: int = DEFAULT_MAX_RESULTS,
+    min_score: int | None = None,
+) -> dict[str, object]:
+    """Execute the Gemini API + Google Search Grounding job scan and export v1 JSON feed."""
+    roles_count = len(settings.preferences.get("target_roles", []))
+    logger.info(
+        "Gemini scan initialized (dry_run=%s, target_roles=%d, feed_days=%d, timezone=%s)",
+        dry_run,
+        roles_count,
+        feed_days,
+        settings.timezone,
+    )
+
+    if dry_run:
+        _ = build_search_prompt(settings.preferences, max_results=max_results)
+        return {
+            "module": "gemini-scan",
+            "status": "ok",
+            "dry_run": True,
+            "raw_found": 0,
+            "accepted": 0,
+            "feed_exported": 0,
+            "errors": [],
+        }
+
+    scanner = gemini_scanner or GeminiScanner.from_env()
+    if scanner is None:
+        logger.warning("GEMINI_API_KEY is not configured; skipping live Gemini scan.")
+        return {
+            "module": "gemini-scan",
+            "status": "skipped",
+            "dry_run": False,
+            "raw_found": 0,
+            "accepted": 0,
+            "feed_exported": 0,
+            "errors": ["GEMINI_API_KEY not configured"],
+        }
+
+    errors: list[str] = []
+    try:
+        raw_jobs = scanner.fetch_raw_jobs(settings.preferences, max_results=max_results)
+    except Exception as exc:
+        error_msg = f"Gemini scan request failed: {exc}"
+        errors.append(error_msg)
+        logger.error(error_msg)
+        return {
+            "module": "gemini-scan",
+            "status": "error",
+            "dry_run": False,
+            "raw_found": 0,
+            "accepted": 0,
+            "feed_exported": 0,
+            "errors": errors,
+        }
+
+    new_items, stats = process_gemini_jobs(
+        raw_jobs,
+        settings.preferences,
+        verify_links=verify_links,
+        session=scanner.session,
+        min_score=min_score,
+    )
+
+    feed_exported = 0
+    if feed_output_path is not None:
+        existing_items = load_existing_feed_items(feed_output_path)
+        merged_items = merge_and_prune_feed_items(
+            existing_items,
+            new_items,
+            max_age_days=feed_days,
+        )
+        payload = export_gemini_feed(merged_items, feed_output_path)
+        feed_exported = len(payload["items"])
+
+    logger.info(
+        "Gemini scan finished (raw=%d, accepted=%d, dropped_links=%d, dropped_ineligible=%d, dropped_low_score=%d, feed_exported=%d)",
+        stats["raw_count"],
+        stats["accepted"],
+        stats["dropped_links"],
+        stats["dropped_ineligible"],
+        stats["dropped_low_score"],
+        feed_exported,
+    )
+
+    return {
+        "module": "gemini-scan",
+        "status": "ok",
+        "dry_run": False,
+        "raw_found": stats["raw_count"],
+        "accepted": stats["accepted"],
+        "feed_exported": feed_exported,
+        "errors": errors,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -365,9 +476,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("job-scan", "email-scan", "all"),
+        choices=("job-scan", "email-scan", "gemini-scan", "all"),
         default="all",
-        help="Pipeline module to execute (job-scan and email-scan run independently).",
+        help="Pipeline module to execute (job-scan, email-scan, and gemini-scan run independently).",
     )
     parser.add_argument(
         "--config",
@@ -461,6 +572,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 db_path=args.db,
                 email_report_path=args.email_report,
                 notify_email=args.notify_email,
+            )
+        )
+
+    if args.mode == "gemini-scan":
+        results.append(
+            run_gemini_scan(
+                settings,
+                dry_run=args.dry_run,
+                feed_output_path=args.feed_output,
+                feed_days=args.feed_days,
             )
         )
 
