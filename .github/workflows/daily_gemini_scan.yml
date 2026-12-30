@@ -10,6 +10,11 @@ on:
         description: "Run without Gemini API calls or pushing feeds/gemini.json"
         type: boolean
         default: false
+      model:
+        description: "Optional Gemini model override (leave blank for default gemini-2.5-flash-lite)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -51,6 +56,7 @@ jobs:
           JOB_RADAR_TIMEZONE: Asia/Jakarta
           JOB_RADAR_LOG_LEVEL: INFO
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.model }}
         run: |
           CONFIG_PATH="data-repo/config/preferences.json"
           if [ ! -f "$CONFIG_PATH" ]; then
