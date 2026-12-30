@@ -31,7 +31,7 @@ from src.processors.normalizer import normalize_url
 
 logger = logging.getLogger("job_radar.gemini")
 
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_FEED_SOURCE = "gemini"
 DEFAULT_TIMEOUT_SECONDS = 45.0
@@ -203,6 +203,20 @@ def verify_and_resolve_url(
     return final_url
 
 
+def _extract_api_error_detail(response: requests.Response) -> str:
+    """Extract a concise error message from a failed Gemini API response."""
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            err = payload.get("error")
+            if isinstance(err, dict) and err.get("message"):
+                return str(err["message"]).strip()[:400]
+    except Exception:
+        pass
+    text = (response.text or "").strip()
+    return text[:400] if text else f"HTTP {response.status_code}"
+
+
 def _stable_gemini_id(url: str) -> str:
     norm = normalize_url(url).lower() or url.strip().lower()
     digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
@@ -310,15 +324,22 @@ class GeminiScanner:
                     if attempt < self.max_retries:
                         delay = self.backoff_seconds * (2 ** (attempt - 1))
                         logger.warning(
-                            "Retryable Gemini API HTTP %d (attempt %d/%d); waiting %.1fs",
+                            "Retryable Gemini API HTTP %d (attempt %d/%d): %s; waiting %.1fs",
                             response.status_code,
                             attempt,
                             self.max_retries,
+                            _extract_api_error_detail(response),
                             delay,
                         )
                         if delay > 0:
                             time.sleep(delay)
                         continue
+                    logger.error(
+                        "Gemini API HTTP %d after %d attempts: %s",
+                        response.status_code,
+                        self.max_retries,
+                        _extract_api_error_detail(response),
+                    )
                     response.raise_for_status()
                 return response
             except requests.RequestException as exc:
@@ -404,6 +425,12 @@ class GeminiScanner:
                     self._build_request_body(prompt, structured_json=False)
                 )
 
+        if response.status_code >= 400:
+            logger.error(
+                "Gemini API HTTP %d error detail: %s",
+                response.status_code,
+                _extract_api_error_detail(response),
+            )
         response.raise_for_status()
         data = response.json()
 
