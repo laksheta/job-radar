@@ -1,9 +1,12 @@
 name: Daily Gemini Scan
 
 on:
-  schedule:
-    # 02:10 UTC = 09:10 WIB (Asia/Jakarta, UTC+7)
-    - cron: "10 2 * * *"
+  # Paused (Pending): Gemini 2.5 text endpoints are retired (404 Not Found) and
+  # Gemini 3+ Google Search Grounding is locked to 0/0 RPD on the Free Tier (429 quota).
+  # Re-enable schedule if billing is enabled later; manual workflow_dispatch remains active.
+  # schedule:
+  #   # 02:10 UTC = 09:10 WIB (Asia/Jakarta, UTC+7)
+  #   - cron: "10 2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
