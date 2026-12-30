@@ -10,10 +10,12 @@ This guide walks through configuring GitHub Actions Secrets so `Daily Job Scan`,
 | --- | --- | --- | --- |
 | CI | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Push / PR to `main`, manual | Runs `pytest -v` and CLI dry-runs (`--mode all` and `--mode gemini-scan`) |
 | Daily Job Scan | [.github/workflows/daily_job_scan.yml](../.github/workflows/daily_job_scan.yml) | `0 2 * * *` (~09:00 WIB), manual | Scans configured sources, scores/deduplicates jobs, exports `feeds/job-radar.json`, sends HTML summary, commits `job_radar.db` and `feeds/job-radar.json` |
-| Daily Gemini Scan | [.github/workflows/daily_gemini_scan.yml](../.github/workflows/daily_gemini_scan.yml) | `10 2 * * *` (~09:10 WIB), manual | Searches the live web via Gemini API + Google Search Grounding, verifies links, scores/filters roles, and commits `feeds/gemini.json` |
+| Daily Gemini Scan | [.github/workflows/daily_gemini_scan.yml](../.github/workflows/daily_gemini_scan.yml) | **Paused (Pending)**, manual | Searches the live web via Gemini API + Google Search Grounding, verifies links, scores/filters roles, and commits `feeds/gemini.json` *(schedule commented out due to Free Tier Search Grounding cap)* |
 | Daily Email Scan | [.github/workflows/daily_email_scan.yml](../.github/workflows/daily_email_scan.yml) | `20 2 * * *` (~09:20 WIB), manual | Reads automation Gmail inbox, classifies updates, skips `Other`-only alerts, commits `job_radar.db` |
 
-> **Note:** GitHub Actions cron schedules run in UTC (`02:00 UTC` = `09:00 WIB`, `02:10 UTC` = `09:10 WIB`, `02:20 UTC` = `09:20 WIB`) and may experience minor delays during peak GitHub load. All three scheduled workflows share the `job-radar-database-sync` concurrency group so they never race when pushing updates.
+> **Note:** GitHub Actions cron schedules run in UTC (`02:00 UTC` = `09:00 WIB`, `02:20 UTC` = `09:20 WIB`) and may experience minor delays during peak GitHub load. All three workflows share the `job-radar-database-sync` concurrency group so they never race when pushing updates.
+>
+> **Gemini Scan status (Pending / Paused):** `Daily Gemini Scan`'s `schedule:` trigger is paused because Google retired `gemini-2.5-*` text endpoints (`404 Not Found`) and locks Google Search Grounding on Gemini 3+ to `0/0` requests/day on the Free Tier (`429` quota exceeded). Re-enable the schedule if you attach a Google AI Studio billing account; manual `workflow_dispatch` remains available.
 
 ## 2. Create a fine-grained token (`DATA_REPO_TOKEN`)
 

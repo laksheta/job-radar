@@ -31,6 +31,7 @@ This document summarizes the security boundaries, ethical collection rules, and 
 - **GitHub Actions schedule jitter:** Cron triggers (`02:00 UTC` / ~09:00 WIB and `02:20 UTC` / ~09:20 WIB) are best-effort and may run several minutes late during peak GitHub Actions load.
 - **SQLite concurrency:** Both scheduled workflows share the `job-radar-database-sync` concurrency group (`cancel-in-progress: false`) to prevent concurrent Git pushes to `job_radar.db`.
 - **Google OAuth *Testing* mode:** If the Google Cloud OAuth consent screen remains in *Testing* mode, refresh tokens expire every 7 days and require re-authorization (or publishing the app).
+- **Gemini Free Tier Search Grounding cap (Pending / Paused):** `Daily Gemini Scan` (`--mode gemini-scan`) is paused on the Free Tier because `gemini-2.5-*` text endpoints are retired (`404 Not Found`) and Google Search Grounding on Gemini 3+ is capped at `0/0` requests/day (`429` quota exceeded) without a billing account.
 - **Token rotation:** `DATA_REPO_TOKEN` has a finite expiration and must be rotated before expiry.
 
 ## 4. Deferred enhancements
