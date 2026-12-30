@@ -231,6 +231,22 @@ def test_regular_staff_title_is_not_excluded_while_senior_staff_is() -> None:
     )
     assert assess_eligibility(regular_staff, max_required_years=3).eligible is True
 
+    for title in (
+        "Senior Power Electronics Engineer",
+        "Sr. Controls Engineer",
+        "Sr Firmware Engineer",
+    ):
+        senior_role = JobListing(
+            title=title,
+            company="IndoPower",
+            location="Jakarta, Indonesia",
+            country="Indonesia",
+            description="Power electronics and STM32 firmware.",
+            url=f"https://example.com/jobs/{title.lower().replace(' ', '-')}",
+            source="RSS",
+        )
+        assert assess_eligibility(senior_role, max_required_years=3).eligible is False
+
 
 def test_international_jobs_excluded_when_disabled_in_preferences() -> None:
     prefs = _sample_preferences()

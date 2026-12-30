@@ -30,14 +30,20 @@ EXPERIENCE_PATTERNS = (
 )
 
 SENIOR_TITLE_KEYWORDS = (
+    "senior",
     "principal",
     "director",
-    "vp ",
+    "vp",
     "vice president",
     "head of",
-    "chief ",
+    "chief",
     "senior staff",
     "lead architect",
+)
+
+SENIOR_TITLE_PATTERNS = (
+    re.compile(r"\bsr\.?(?:\s|$)", re.I),
+    *(re.compile(rf"\b{re.escape(keyword)}\b", re.I) for keyword in SENIOR_TITLE_KEYWORDS),
 )
 
 FRESH_GRAD_PATTERNS = (
@@ -106,11 +112,11 @@ def assess_eligibility(
     else:
         notes.append("Experience requirement not stated")
 
-    title_lower = job.title.lower()
     if exclude_senior_titles:
-        for keyword in SENIOR_TITLE_KEYWORDS:
-            if keyword in title_lower:
-                reason = f"Seniority excluded by title ('{keyword.strip()}')"
+        for pattern in SENIOR_TITLE_PATTERNS:
+            match = pattern.search(job.title)
+            if match:
+                reason = f"Seniority excluded by title ('{match.group(0).strip()}')"
                 notes.append(reason)
                 return EligibilityAssessment(
                     eligible=False,
