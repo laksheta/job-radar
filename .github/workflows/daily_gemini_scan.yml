@@ -1,0 +1,91 @@
+name: Daily Gemini Scan
+
+on:
+  schedule:
+    # 02:10 UTC = 09:10 WIB (Asia/Jakarta, UTC+7)
+    - cron: "10 2 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run without Gemini API calls or pushing feeds/gemini.json"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Shared with daily_job_scan.yml and daily_email_scan.yml so pushes to job-radar-database never race
+  group: job-radar-database-sync
+  cancel-in-progress: false
+
+jobs:
+  gemini-scan:
+    name: Discover vacancies with Gemini Search Grounding
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out application repository
+        uses: actions/checkout@v4
+
+      - name: Check out private data repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/job-radar-database
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data-repo
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Run Gemini job scan
+        env:
+          JOB_RADAR_TIMEZONE: Asia/Jakarta
+          JOB_RADAR_LOG_LEVEL: INFO
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          CONFIG_PATH="data-repo/config/preferences.json"
+          if [ ! -f "$CONFIG_PATH" ]; then
+            echo "Warning: $CONFIG_PATH not found; falling back to config/example_preferences.json"
+            CONFIG_PATH="config/example_preferences.json"
+          fi
+
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python -m src.main \
+              --mode gemini-scan \
+              --config "$CONFIG_PATH" \
+              --feed-output data-repo/feeds/gemini.json \
+              --dry-run
+          else
+            python -m src.main \
+              --mode gemini-scan \
+              --config "$CONFIG_PATH" \
+              --feed-output data-repo/feeds/gemini.json
+          fi
+
+      - name: Persist updated Gemini feed to private data repository
+        if: ${{ inputs.dry_run != true }}
+        working-directory: data-repo
+        run: |
+          git config user.name "job-radar-bot"
+          git config user.email "actions@users.noreply.github.com"
+          if [ ! -f feeds/gemini.json ]; then
+            echo "No feeds/gemini.json generated; skipping commit."
+            exit 0
+          fi
+          git add feeds/gemini.json
+          if git diff --cached --quiet; then
+            echo "No Gemini feed changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: update gemini job feed ($(date -u +%Y-%m-%d))"
+          git pull --rebase origin main
+          git push origin HEAD:main
