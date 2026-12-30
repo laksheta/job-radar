@@ -31,7 +31,7 @@ from src.processors.normalizer import normalize_url
 
 logger = logging.getLogger("job_radar.gemini")
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_FEED_SOURCE = "gemini"
 DEFAULT_TIMEOUT_SECONDS = 45.0
@@ -43,6 +43,18 @@ DEFAULT_USER_AGENT = "JobRadar/0.1 (+https://github.com/laksheta/job-radar)"
 RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 DEAD_LINK_STATUS_CODES = frozenset({404, 410})
 GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com"
+_EXCLUDED_MODEL_SUBSTRINGS = (
+    "audio",
+    "tts",
+    "image",
+    "video",
+    "vision",
+    "embedding",
+    "robotics",
+    "computer-use",
+    "live",
+)
+_MODEL_VERSION_RE = re.compile(r"gemini-(\d+)(?:\.(\d+))?")
 
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
 
@@ -197,6 +209,49 @@ def _stable_gemini_id(url: str) -> str:
     return f"{GEMINI_FEED_SOURCE}:{digest}"
 
 
+def _pick_fallback_flash_model(
+    models_payload: Mapping[str, Any],
+    exclude_model: str = "",
+) -> str | None:
+    """Select the newest active Gemini Flash text model from a /v1beta/models response."""
+    models = models_payload.get("models")
+    if not isinstance(models, list):
+        return None
+
+    candidates: list[tuple[tuple[int, int, int, int, str], str]] = []
+    excluded_lower = exclude_model.strip().lower()
+
+    for entry in models:
+        if not isinstance(entry, dict):
+            continue
+        raw_name = str(entry.get("name") or "").strip()
+        model_id = raw_name.removeprefix("models/").strip()
+        if not model_id:
+            continue
+
+        lower = model_id.lower()
+        if lower == excluded_lower or not lower.startswith("gemini-") or "flash" not in lower:
+            continue
+        if any(token in lower for token in _EXCLUDED_MODEL_SUBSTRINGS):
+            continue
+
+        methods = entry.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+
+        ver_match = _MODEL_VERSION_RE.search(lower)
+        major = int(ver_match.group(1)) if ver_match else 0
+        minor = int(ver_match.group(2) or 0) if ver_match else 0
+        is_stable = 0 if ("preview" in lower or "exp" in lower) else 1
+        is_latest_alias = 1 if "latest" in lower else 0
+        candidates.append(((is_stable, major, minor, is_latest_alias, lower), model_id))
+
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
+
+
 class GeminiScanner:
     """Client for querying the Gemini REST API with Google Search Grounding."""
 
@@ -297,6 +352,20 @@ class GeminiScanner:
             "generationConfig": gen_config,
         }
 
+    def _discover_fallback_model(self) -> str | None:
+        """Query the Gemini models catalog to find an active Flash model if the configured one 404s."""
+        try:
+            response = self.session.get(
+                self.api_base,
+                headers={"x-goog-api-key": self.api_key},
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            return _pick_fallback_flash_model(response.json(), exclude_model=self.model)
+        except Exception as exc:
+            logger.warning("Could not discover fallback Gemini model: %s", exc)
+            return None
+
     def fetch_raw_jobs(
         self,
         preferences: Mapping[str, Any],
@@ -306,6 +375,20 @@ class GeminiScanner:
         """Query Gemini with Google Search Grounding and return parsed raw job dicts."""
         prompt = build_search_prompt(preferences, max_results=max_results, today=today)
         response = self._post_with_retries(self._build_request_body(prompt, structured_json=True))
+
+        # Auto-discover an active Flash model if the configured model has been retired (404).
+        if response.status_code == 404:
+            fallback_model = self._discover_fallback_model()
+            if fallback_model:
+                logger.warning(
+                    "Configured Gemini model '%s' returned 404; retrying with discovered model '%s'.",
+                    self.model,
+                    fallback_model,
+                )
+                self.model = fallback_model
+                response = self._post_with_retries(
+                    self._build_request_body(prompt, structured_json=True)
+                )
 
         # Graceful fallback if the API rejects combining google_search + responseMimeType.
         if response.status_code == 400:
