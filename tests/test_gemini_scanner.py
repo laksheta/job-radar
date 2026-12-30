@@ -14,13 +14,14 @@ from src.collectors.gemini_scanner import (
     DEFAULT_GEMINI_MODEL,
     GEMINI_FEED_SOURCE,
     GeminiScanner,
+    _pick_fallback_flash_model,
     build_search_prompt,
     merge_and_prune_feed_items,
     process_gemini_jobs,
     verify_and_resolve_url,
 )
 from src.config import load_preferences, load_settings
-from src.main import build_parser, run_gemini_scan
+from src.main import build_parser, main, run_gemini_scan
 
 
 def _make_response(
@@ -348,3 +349,104 @@ def test_cli_parser_supports_gemini_scan_mode() -> None:
     assert args.mode == "gemini-scan"
     assert args.feed_output == Path("feeds/gemini.json")
     assert args.dry_run is True
+
+
+def test_pick_fallback_flash_model_selects_newest_stable_text_flash() -> None:
+    catalog = {
+        "models": [
+            {
+                "name": "models/gemini-2.5-flash",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-3.8-flash-tts",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-3.8-flash-preview",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-3.5-flash-lite",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-3.8-flash",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-4.0-flash",
+                "supportedGenerationMethods": ["embedContent"],
+            },
+        ]
+    }
+    picked = _pick_fallback_flash_model(catalog, exclude_model="gemini-2.5-flash")
+    assert picked == "gemini-3.8-flash"
+
+
+def test_gemini_scanner_discovers_fallback_model_on_404() -> None:
+    prefs = load_preferences(Path("config/example_preferences.json"))
+    session = MagicMock(spec=requests.Session)
+    session.headers = {}
+
+    not_found_resp = _make_response(404, text='{"error":{"message":"Model not found"}}')
+    catalog_resp = _make_response(
+        200,
+        json_data={
+            "models": [
+                {
+                    "name": "models/gemini-3.8-flash",
+                    "supportedGenerationMethods": ["generateContent"],
+                }
+            ]
+        },
+    )
+    ok_payload = {
+        "jobs": [
+            {
+                "company": "GridNova",
+                "role": "Power Electronics Engineer",
+                "link": "https://gridnova.example/jobs/9",
+            }
+        ]
+    }
+    retry_resp = _make_response(
+        200,
+        json_data={"candidates": [{"content": {"parts": [{"text": json.dumps(ok_payload)}]}}]},
+    )
+    session.post.side_effect = [not_found_resp, retry_resp]
+    session.get.return_value = catalog_resp
+
+    scanner = GeminiScanner(
+        api_key="test-key",
+        model="gemini-retired-flash",
+        backoff_seconds=0.0,
+        session=session,
+    )
+    raw_jobs = scanner.fetch_raw_jobs(prefs, today="2026-12-30")
+
+    assert scanner.model == "gemini-3.8-flash"
+    assert session.get.call_count == 1
+    assert session.post.call_count == 2
+    assert "gemini-3.8-flash:generateContent" in session.post.call_args_list[1].args[0]
+    assert len(raw_jobs) == 1
+    assert raw_jobs[0]["company"] == "GridNova"
+
+
+def test_main_returns_nonzero_when_gemini_scan_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "src.main.run_gemini_scan",
+        lambda *args, **kwargs: {
+            "module": "gemini-scan",
+            "status": "error",
+            "dry_run": False,
+            "raw_found": 0,
+            "accepted": 0,
+            "feed_exported": 0,
+            "errors": ["HTTP 404"],
+        },
+    )
+    exit_code = main(
+        ["--mode", "gemini-scan", "--config", "config/example_preferences.json"]
+    )
+    assert exit_code == 1
