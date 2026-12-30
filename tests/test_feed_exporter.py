@@ -260,3 +260,73 @@ def test_cli_parser_supports_feed_output_flags() -> None:
     )
     assert args.feed_output == Path("feeds/job-radar.json")
     assert args.feed_days == 14
+
+
+def test_run_job_scan_rechecks_eligibility_before_feed_export(tmp_path: Path) -> None:
+    settings = load_settings(Path("config/example_preferences.json"))
+    settings.preferences["target_locations"]["include_international_high_fit"] = False
+    db_path = tmp_path / "legacy.db"
+    feed_path = tmp_path / "feeds" / "job-radar.json"
+
+    legacy_senior = JobListing(
+        title="Senior Controls Engineer",
+        company="LegacyCorp",
+        location="Singapore",
+        country="Singapore",
+        description="DAB converter, PLECS simulation, Typhoon HIL, STM32 firmware, Electrical Engineering.",
+        url="https://example.com/jobs/legacy-senior",
+        source="Greenhouse:LegacyCorp",
+        source_job_id="900",
+        date_posted="2026-12-28",
+    )
+    legacy_us = JobListing(
+        title="Power Electronics Engineer",
+        company="USCorp",
+        location="San Francisco, CA",
+        country="United States",
+        description="DAB converter, PLECS simulation, Typhoon HIL, STM32 firmware, Electrical Engineering.",
+        url="https://example.com/jobs/legacy-us",
+        source="Greenhouse:USCorp",
+        source_job_id="901",
+        date_posted="2026-12-28",
+    )
+    eligible_sg = JobListing(
+        title="Power Electronics Engineer",
+        company="SGCorp",
+        location="Singapore",
+        country="Singapore",
+        description="DAB converter, PLECS simulation, Typhoon HIL, STM32 firmware, Electrical Engineering.",
+        url="https://example.com/jobs/sg-ok",
+        source="Greenhouse:SGCorp",
+        source_job_id="902",
+        date_posted="2026-12-28",
+    )
+
+    with SQLiteStore(db_path) as store:
+        # Simulate older DB rows stored before stricter filters were enabled
+        loose_prefs = load_preferences(Path("config/example_preferences.json"))
+        loose_prefs["target_locations"]["include_international_high_fit"] = True
+        store.upsert_job(legacy_us, evaluate_job(legacy_us, loose_prefs))
+        store.upsert_job(eligible_sg, evaluate_job(eligible_sg, loose_prefs))
+        # Insert legacy senior row with a high score directly
+        senior_eval = evaluate_job(legacy_senior, loose_prefs)
+        store.upsert_job(legacy_senior, senior_eval)
+
+    with (
+        patch("src.main.build_collectors_from_config", return_value=[]),
+        patch(
+            "src.main.run_collectors",
+            return_value=CollectionResult(jobs=[], sources_attempted=0, sources_succeeded=0, errors=[]),
+        ),
+    ):
+        result = run_job_scan(
+            settings,
+            dry_run=False,
+            db_path=db_path,
+            feed_output_path=feed_path,
+            feed_days=30,
+        )
+
+    assert result["feed_exported"] == 1
+    data = json.loads(feed_path.read_text(encoding="utf-8"))
+    assert [item["company"] for item in data["items"]] == ["SGCorp"]

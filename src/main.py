@@ -23,7 +23,7 @@ from src.collectors.registry import build_collectors_from_config, run_collectors
 from src.config import AppSettings, load_settings
 from src.email_monitor.email_classifier import classify_email
 from src.email_monitor.gmail_client import GmailClient, GmailCredentials
-from src.models import EmailCategory, utc_now_iso
+from src.models import EmailCategory, JobListing, utc_now_iso
 from src.notifications.email_report import (
     get_recipient_email_from_env,
     render_email_updates_html,
@@ -174,7 +174,25 @@ def run_job_scan(
             recent_jobs = store.get_recent_shortlisted_jobs(
                 min_score=min_score, days=feed_days
             )
-            feed_payload = export_feed_json(recent_jobs, feed_output_path)
+            eligible_recent_jobs = []
+            for row in recent_jobs:
+                re_eval = evaluate_job(
+                    JobListing(
+                        title=str(row.get("title") or ""),
+                        company=str(row.get("company") or ""),
+                        location=str(row.get("location") or ""),
+                        country=str(row.get("country") or ""),
+                        description=str(row.get("description") or ""),
+                        url=str(row.get("url") or ""),
+                        source=str(row.get("source") or ""),
+                        source_job_id=row.get("source_job_id"),
+                        date_posted=row.get("date_posted"),
+                    ),
+                    settings.preferences,
+                )
+                if re_eval.eligible and re_eval.score >= min_score:
+                    eligible_recent_jobs.append(row)
+            feed_payload = export_feed_json(eligible_recent_jobs, feed_output_path)
             feed_exported = len(feed_payload["items"])
 
     if output_path is not None:
