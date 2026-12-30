@@ -19,7 +19,7 @@ python -m venv .venv
 
 **Live MVP complete (Phases 1–7 verified) + Job Tracker `v1` feed publishing wired (`job-radar` + `gemini`).** Running daily in the cloud via GitHub Actions (~09:00 WIB job scan, ~09:10 WIB Gemini search scan, ~09:20 WIB email scan), syncing SQLite history and `feeds/*.json` (last 30 days of shortlisted jobs) to `job-radar-database`, and optionally sending HTML email summaries to Gmail.
 
-- **Working & verified:** Permitted public collectors (RSS/Atom, Greenhouse, Lever), Gemini API + Google Search Grounding scanner (`--mode gemini-scan`), word-boundary rule-based scoring, strict Indonesia/SEA/Taiwan location filtering, deduplication, SQLite persistence, Job Tracker `v1` JSON feed exporter (`--feed-output`), Gmail recruitment monitoring with `Other`-only alert suppression, CI + scheduled GitHub Actions workflows, sanitized sample reports, and security/limitations docs (**62/62 `pytest` tests passing** + live cloud runs verified).
+- **Working & verified:** Permitted public collectors (RSS/Atom, Greenhouse, Lever), Gemini API + Google Search Grounding scanner (`--mode gemini-scan`), word-boundary rule-based scoring, strict Indonesia/SEA/Taiwan location filtering, deduplication, SQLite persistence, Job Tracker `v1` JSON feed exporter (`--feed-output`), Gmail recruitment monitoring with `Other`-only alert suppression, CI + scheduled GitHub Actions workflows, sanitized sample reports, and security/limitations docs (**65/65 `pytest` tests passing** + live cloud runs verified).
 - **Planned next:** Verify `Daily Gemini Scan` live in GitHub Actions and connect `feeds/gemini.json` in Job Tracker; optional Telegram Bot alerts remain deferred.
 
 ## Project files
