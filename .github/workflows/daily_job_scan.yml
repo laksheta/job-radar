@@ -1,9 +1,10 @@
 name: Daily Job Scan
 
 on:
-  schedule:
-    # 02:00 UTC = 09:00 WIB (Asia/Jakarta, UTC+7)
-    - cron: "0 2 * * *"
+  # Triggered daily via Google Apps Script (workflow_dispatch) to avoid GitHub cron delays.
+  # schedule:
+  #   # 02:00 UTC = 09:00 WIB (Asia/Jakarta, UTC+7)
+  #   - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
